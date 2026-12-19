@@ -298,17 +298,19 @@ export class Game {
   // ------------------------------------------------------------------ title backdrop
   _buildTitleScene() {
     const scene = new THREE.Scene();
-    const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 1200);
+    const cam = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1200);
     cam.position.set(0, 0.6, 5.5);
     scene.add(makeSkyDome(PALETTE.night, PALETTE.twilight));
     scene.add(makeStarfield(1800, 400, { size: 2 }));
-    const moon = new THREE.Mesh(new THREE.SphereGeometry(12, 32, 16), glowMat(PALETTE.moon, 1.1));
-    moon.position.set(28, 18, -90);
-    scene.add(moon, makeGlow(PALETTE.moon, 60, 0.35));
-    scene.children.at(-1).position.copy(moon.position);
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(9, 32, 16), glowMat(PALETTE.moon, 1.0));
+    moon.position.set(52, 26, -110);
+    const moonGlow = makeGlow(PALETTE.moon, 34, 0.22);
+    moonGlow.position.copy(moon.position);
+    scene.add(moon, moonGlow);
     scene.add(new THREE.AmbientLight(0xffffff, 1.2));
-    const pip = new StarHero({ light: true, shadow: false, crown: this.save.secrets.includes('crown') });
-    pip.group.position.set(0, -0.6, 0);
+    const pip = new StarHero({ light: false, shadow: false, size: 1.3, crown: this.save.secrets.includes('crown') });
+    pip.group.position.set(-3.4, 0, 0);
+    pip.setGlow(0.55);
     scene.add(pip.group);
     this.title = { scene, cam, pip, t: 0, moon };
   }
@@ -316,8 +318,8 @@ export class Game {
   _updateTitle(dt) {
     const T = this.title;
     T.t += dt;
-    T.pip.group.position.y = -0.7 + Math.sin(T.t * 1.6) * 0.12;
-    T.pip.group.rotation.y = Math.sin(T.t * 0.7) * 0.5;
+    T.pip.group.position.y = 0.35 + Math.sin(T.t * 1.6) * 0.15;
+    T.pip.group.rotation.y = 0.5 + Math.sin(T.t * 0.7) * 0.4;
     if (Math.random() < dt * 0.25) T.pip.spin();
     T.pip.update(dt, { grounded: true });
     T.cam.position.x = Math.sin(T.t * 0.15) * 0.4;

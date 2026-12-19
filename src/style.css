@@ -83,7 +83,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: var(--nigh
 .menu {
   position: absolute; inset: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 18px; text-align: center;
-  background: radial-gradient(ellipse at center, rgba(13,11,46,0.35), rgba(13,11,46,0.85));
+  background: radial-gradient(ellipse at center, rgba(11,16,51,0.15), rgba(11,16,51,0.55));
   pointer-events: auto;
 }
 .menu h1 {

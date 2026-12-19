@@ -1,0 +1,42 @@
+# ⭐ STAR ESCAPE: Pip's Way Home
+
+A browser game designed by **Jude** (age 9) and built with his dad (and a team of Claude agents).
+
+Pip is a little star who gets knocked out of the sky by a UFO. Sneak out of Mr. Pickles' house,
+parkour up to the Moon, get blown into space to chase the UFO, and find your way home.
+
+| Chapter | What you do |
+|---|---|
+| 1. The Great House Escape | Sneak past Mr. Pickles and Sweepy the robot vacuum. Hold **Shift** to dim your glow. |
+| 2. Night Parkour to the Moon | Jump, double-jump, and glide up rooftops and clouds to the Moon. |
+| 3. UFO Chase | Fly through space, dodge planets, hit the Zoomie Dwarf Planets to boost! |
+| 4. Home Sweet Planet | Explore your own tiny planet, find the Glow Seeds and the secrets. |
+
+**Controls:** WASD / arrows move · Space jump (or barrel roll in space) · Shift star power · E interact · mouse looks around (click the game) · Esc pause.
+
+## Run it locally
+
+```bash
+npm install
+npm run dev        # open http://localhost:5173
+```
+
+Handy URL options: `?chapter=3` jumps straight to a chapter (unlocks all), `?debug` shows FPS and enables cheat keys
+(P = skip to the end of the chapter, number keys = warp to checkpoints).
+
+## Publish on GitHub Pages
+
+1. Create a GitHub repo and push this folder to its `main` branch.
+2. In the repo: **Settings → Pages → Source: GitHub Actions**.
+3. Every push to `main` builds and deploys automatically (see `.github/workflows/deploy.yml`).
+   The game appears at `https://<your-user>.github.io/<repo-name>/`.
+
+No server needed: it's a static site. All the art is made from code (Three.js shapes) and all sounds are synthesized live
+with the Web Audio API, so there are no asset files at all.
+
+## How it's built
+
+- `src/engine/`: shared engine (renderer + bloom, input, synth audio, UI captions/HUD, Pip the hero, platformer controller, stardust)
+- `src/chapters/`: one module per chapter, lazy-loaded
+- `docs/GAME_DESIGN.md`: the design doc
+- `scripts/playtest.mjs`: headless playtest robot (screenshots + FPS + console errors)
