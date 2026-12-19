@@ -39,6 +39,8 @@ export class Chapter {
     this._timers = [];
     // Set to true if the chapter uses mouse-look; Game handles pointer lock + "click to look" hint.
     this.usesPointerLock = false;
+    // Extra pause-menu buttons: [{ act: 'galaxy', label: 'Back to Star Map', run: () => ... }]
+    this.pauseMenuExtras = [];
   }
 
   async init() {}

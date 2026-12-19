@@ -262,6 +262,8 @@ export class Game {
       if (act === 'chapters') this.showChapterSelect(true);
       if (act === 'title') { this._disposeChapter(); this.showTitle(); }
       if (act === 'sound') { this.audio.setMuted(!this.audio.muted); this.state = 'playing'; this.pause(); }
+      const extra = this.chapter?.pauseMenuExtras?.find((x) => x.act === act);
+      if (extra) { this._hideMenu(); this.state = 'playing'; this.input.enabled = true; extra.run(); return; }
       if (act === 'glow') { this.save.settings.fancyGlow = !this.save.settings.fancyGlow; this.writeSave(); this.state = 'playing'; this.pause(); }
     });
   }
@@ -278,6 +280,7 @@ export class Game {
       <div class="row" style="flex-direction:column;align-items:center">
         <button data-act="resume">Keep Playing</button>
         <button class="secondary" data-act="checkpoint">Back to Checkpoint</button>
+        ${(this.chapter?.pauseMenuExtras || []).map((x) => `<button class="secondary" data-act="${x.act}">${x.label}</button>`).join('')}
         <button class="secondary" data-act="chapters">Chapter Select</button>
         <button class="secondary" data-act="sound">Sound: ${this.audio.muted ? 'OFF' : 'ON'}</button>
         <button class="secondary" data-act="glow">Fancy Glow: ${this.save.settings.fancyGlow ? 'ON' : 'OFF'}</button>

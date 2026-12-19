@@ -356,7 +356,7 @@ function signpost(dir, facing) {
   g.add(board);
   g.position.copy(dir).multiplyScalar(R - 0.05);
   frameQuat(dir, facing, g.quaternion);
-  return { group: g, setPopulation: draw, tex };
+  return { group: g, board, setPopulation: draw, tex, dir: dir.clone(), facing: facing.clone() };
 }
 
 // ---------------------------------------------------------------- the whole world
@@ -375,6 +375,10 @@ export function buildWorld(ch) {
   const hq = new THREE.Object3D();
   placeOn(hq, L.house, houseHeading);
   houseFwd.set(0, 0, 1).applyQuaternion(hq.quaternion);
+  // the house's own frame (same transform as the baked house): door on local +Z, chimney at (-1.3, 3.8, -0.9)
+  const houseFrame = new THREE.Object3D();
+  placeOn(houseFrame, L.house, houseHeading, -0.05);
+  houseFrame.updateMatrixWorld(true);
   const doorDir = walk(L.house, houseFwd, 5.2);
   const spawnDir = walk(L.house, houseFwd, 7.0);
   const behindHouse = walk(L.house, houseFwd, -5.6);
@@ -559,7 +563,8 @@ export function buildWorld(ch) {
 
   return {
     solids, seeds, crown, pond, bouncers, flowerDirs, sign, ufo, planet, staticMesh, glowMesh,
-    spawnDir, spawnFwd, doorDir, houseDir: L.house,
+    spawnDir, spawnFwd, doorDir, houseDir: L.house, houseFwd, houseFrame,
+    archX, archHeading, swingObjHeading: swingHeading,
     swing: { obj: swingObj, pivot: swingPivot, dir: L.swing, x: swingX },
     tele: { dir: teleDir, lift: L.hillH, lookDir: along(teleDir, 40 + 180, 1) },
     wish: L.wish, tall: L.tall, ufoDir: L.ufo,
