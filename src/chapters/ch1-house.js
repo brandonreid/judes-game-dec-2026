@@ -968,7 +968,7 @@ export default class HouseChapter extends Chapter {
     this.game.ui.hud.set('tl', html);
     // control hint, top center: hidden once Shift is used or after ~10 s of play
     if (!this.hintDone && this.mode === 'play') {
-      this.game.ui.hud.set('tc', '<span class="pill keys" style="font-size:19px;opacity:0.9">WASD move · hold <b>SHIFT</b> to dim &amp; sneak · <b>SPACE</b> hop</span>');
+      this.game.ui.hud.set('tc', '<span class="pill keys" style="font-size:19px;opacity:0.9">Arrow keys move · hold <b>SHIFT</b> to dim &amp; sneak · <b>SPACE</b> hop</span>');
     }
   }
 

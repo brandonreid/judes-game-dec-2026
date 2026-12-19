@@ -262,7 +262,7 @@ export class Game {
         <button data-act="play">${this.save.unlocked > 1 ? 'Continue' : 'Play'}</button>
         <button class="secondary" data-act="chapters">Chapter Select</button>
       </div>
-      <p class="controls" style="margin-top:18px">WASD / Arrows = move &nbsp;·&nbsp; Space = jump &nbsp;·&nbsp; Shift = star power &nbsp;·&nbsp; Esc = pause</p>
+      <p class="controls" style="margin-top:18px">Arrow keys = move &nbsp;·&nbsp; Space = jump &nbsp;·&nbsp; Shift = star power &nbsp;·&nbsp; Esc = pause</p>
       <p class="controls">🎮 Controller: stick = move &nbsp;·&nbsp; ✕ = jump &nbsp;·&nbsp; R2 / L2 = star power &nbsp;·&nbsp; ▢ = use &nbsp;·&nbsp; right stick = look &nbsp;·&nbsp; Options = pause</p>
       <p class="controls" style="opacity:0.55">A game by Jude</p>`, (act) => {
       this.audio.unlock();

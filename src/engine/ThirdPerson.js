@@ -37,6 +37,7 @@ function overlaps(a, b) {
          a.min.z < b.max.z - EPS && a.max.z > b.min.z + EPS;
 }
 const _v = new THREE.Vector3();
+const _hit = new THREE.Vector3();
 
 export class CharacterController {
   constructor({
@@ -58,7 +59,11 @@ export class CharacterController {
     stepHeight = 0.32,
     jumpCutMultiplier = 0.5, // releasing Space early = shorter jump
     glideFallSpeed = 0,      // >0 enables glide: hold Space while falling caps fall speed (Ch2: 2.5)
+    stableInputFrame = true, // keep the held direction steady while the camera auto-swings
   } = {}) {
+    this.stableInputFrame = stableInputFrame;
+    this._frameDir = null;
+    this._frameYaw = 0;
     Object.assign(this, { radius, height, walkSpeed, accel, decel, airAccel, gravity, jumpVelocity, maxJumps,
       doubleJumpVelocity, coyoteTime, jumpBuffer, maxFall, stepHeight, jumpCutMultiplier, glideFallSpeed });
     this.gliding = false;
@@ -92,6 +97,21 @@ export class CharacterController {
     target.min.set(this.position.x - r, this.position.y, this.position.z - r);
     target.max.set(this.position.x + r, this.position.y + this.height, this.position.z + r);
     return target;
+  }
+
+  _inputFrameYaw(ax, ay, cameraYaw, input) {
+    if (!this.stableInputFrame) return cameraYaw;
+    if (!ax && !ay) { this._frameDir = null; this._frameYaw = cameraYaw; return cameraYaw; }
+    const dir = Math.atan2(ax, ay);
+    const looking = input && (input.mouse.dx || input.mouse.dy || input.isDown('KeyQ') || (input.isDown('KeyE') && !input.pad?.held.has('KeyE')));
+    let changed = this._frameDir === null || this._frameDir === undefined;
+    if (!changed) {
+      let d = Math.abs(dir - this._frameDir) % (Math.PI * 2);
+      if (d > Math.PI) d = Math.PI * 2 - d;
+      changed = d > 0.5; // ~30°: a new direction (analog sticks can wiggle a little within it)
+    }
+    if (changed || looking) { this._frameDir = dir; this._frameYaw = cameraYaw; }
+    return this._frameYaw;
   }
 
   /** Height of the highest solid surface directly below the player (or null). Use for Pip's blob shadow. */
@@ -128,8 +148,13 @@ export class CharacterController {
     // --- input -> wish direction (camera-relative)
     let ax = 0, ay = 0;
     if (this.controlsEnabled && input) ({ x: ax, y: ay } = input.axis());
-    const fx = -Math.sin(cameraYaw), fz = -Math.cos(cameraYaw);
-    const rx = Math.cos(cameraYaw), rz = -Math.sin(cameraYaw);
+    // Stable input frame: while the same direction is held, keep using the camera yaw from when it
+    // was pressed. That way a camera that swings behind the player doesn't make "left" keep turning
+    // (no running in circles). Re-captured when the direction changes, input stops, or the player
+    // looks around manually (mouse / right stick / Q,E).
+    const inputYaw = this._inputFrameYaw(ax, ay, cameraYaw, input);
+    const fx = -Math.sin(inputYaw), fz = -Math.cos(inputYaw);
+    const rx = Math.cos(inputYaw), rz = -Math.sin(inputYaw);
     const wx = rx * ax + fx * ay, wz = rz * ax + fz * ay;
     const wishLen = Math.hypot(wx, wz);
     const maxSpeed = this.walkSpeed * this.speedMultiplier;
@@ -292,13 +317,16 @@ export class FollowCamera {
     distance = 6.5, minDistance = 2.5, maxDistance = 10,
     pitch = 0.38, minPitch = -0.15, maxPitch = 1.25,
     lookHeight = 0.9, sensitivity = 0.0028, autoAlign = 1.4,
-    lag = 10, occluders = [],
+    lag = 10, occluders = [], collideWithWorld = true,
   } = {}) {
+    this.collideWithWorld = collideWithWorld; // uses the controller's collider boxes (see update(dt, pos, ctrl))
     Object.assign(this, { camera, input, distance, minDistance, maxDistance, pitch, minPitch, maxPitch,
       lookHeight, sensitivity, autoAlign, lag, occluders });
     this.yaw = 0;
+    this.defaultPitch = pitch;
+    this._swingDir = 0;
     this.target = new THREE.Vector3();
-    this._idle = 0;
+    this._idle = 10;
     this._ray = new THREE.Raycaster();
     this._curDist = distance;
     this.enabled = true; // false = leave camera alone (cutscenes)
@@ -322,17 +350,30 @@ export class FollowCamera {
     if (m.wheel) this.distance = clamp(this.distance + m.wheel * 0.6, this.minDistance, this.maxDistance);
     // Q/E rotate as a no-mouse fallback
     if (this.input.isDown('KeyQ')) { this.yaw += dt * 2.2; this._idle = 0; }
-    if (this.input.isDown('KeyE')) { this.yaw -= dt * 2.2; this._idle = 0; }
+    if (this.input.isDown('KeyE') && !this.input.pad?.held.has('KeyE')) { this.yaw -= dt * 2.2; this._idle = 0; }
 
-    // auto-swing behind the player when running with an idle mouse
-    if (ctrl && this.autoAlign > 0 && this._idle > 1.2 && ctrl.horizontalSpeed > 1) {
-      this.yaw = dampAngle(this.yaw, ctrl.facing + Math.PI, this.autoAlign * 0.6, dt);
+    // Auto-swing: when the player is moving and not looking around by hand, the camera glides
+    // around to sit behind them (keyboard-only players never need the mouse). Faster when running
+    // at full speed; a full turn-around takes about a second.
+    if (ctrl && this.autoAlign > 0 && this._idle > 0.6 && ctrl.horizontalSpeed > 0.8) {
+      const k = Math.min(1, ctrl.horizontalSpeed / Math.max(1, ctrl.walkSpeed * ctrl.speedMultiplier));
+      const target = ctrl.facing + Math.PI;
+      // when turning all the way around, keep swinging the same way instead of dithering
+      let d = ((target - this.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      if (Math.abs(d) > 2.6 && this._swingDir) d = this._swingDir * Math.abs(d);
+      this._swingDir = Math.sign(d) || this._swingDir || 1;
+      this.yaw += d * (1 - Math.exp(-this.autoAlign * 1.5 * k * dt));
+      // ease back to the default height too
+      this.pitch = damp(this.pitch, this.defaultPitch, 0.8 * k, dt);
+    } else if (ctrl && ctrl.horizontalSpeed <= 0.8) {
+      this._swingDir = 0;
     }
 
     _v.copy(pos); _v.y += this.lookHeight;
     this.target.x = damp(this.target.x, _v.x, this.lag, dt);
     this.target.z = damp(this.target.z, _v.z, this.lag, dt);
     this.target.y = damp(this.target.y, _v.y, this.lag * 0.6, dt);
+    this._colliders = ctrl && this.collideWithWorld ? ctrl.colliders : null;
     this._place(dt);
   }
 
@@ -345,6 +386,18 @@ export class FollowCamera {
       this._ray.far = this.distance;
       const hit = this._ray.intersectObjects(this.occluders, false)[0];
       if (hit) dist = Math.max(0.8, hit.distance - 0.3);
+    }
+    // don't back into walls/houses: ray vs the level's solid collision boxes (cheap AABB tests)
+    if (this._colliders) {
+      const ray = this._ray.ray;
+      ray.origin.copy(this.target); ray.direction.copy(dir);
+      for (const c of this._colliders) {
+        if (c.enabled === false || c.solid === false || c.box.containsPoint(this.target)) continue;
+        if (ray.intersectBox(c.box, _hit)) {
+          const d = _hit.distanceTo(this.target);
+          if (d < dist) dist = Math.max(0.8, d - 0.35);
+        }
+      }
     }
     // pull in fast, ease out slowly
     this._curDist = dist < this._curDist ? dist : damp(this._curDist, dist, 4, dt);

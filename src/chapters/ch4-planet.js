@@ -798,7 +798,7 @@ export default class PlanetChapter extends Chapter {
   async _reveal() {
     this.revealStarted = true;
     this.keysHintT = 12;
-    this.game.ui.hud.set('bc', '<span class="pill keys">W/S walk · A/D turn · SPACE jump · hold SHIFT Star Map · E use</span>');
+    this.game.ui.hud.set('bc', '<span class="pill keys">↑/↓ walk · ←/→ turn · SPACE jump · hold SHIFT Star Map · E use</span>');
     await this.wait(0.4);
     this.say([PIP('Home sweet home! But it is so dark...'), ZIB('Ooh! Your Star Map is glowing!')]);
     this.scrollT = 0;

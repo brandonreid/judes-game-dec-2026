@@ -336,7 +336,7 @@ export default class ParkourChapter extends Chapter {
     this.ctrl.controlsEnabled = true;
     const hud = this.game.ui.hud;
     hud.set('tl', '<span class="pill">🌙 Night Parkour</span>');
-    hud.set('bc', '<span class="keys">WASD move · SPACE jump · SPACE again = double jump · hold SPACE = glide · mouse = look</span>');
+    hud.set('bc', '<span class="keys">Arrow keys move (camera follows you) · SPACE jump · SPACE again = double jump · hold SPACE = glide</span>');
     hud.set('bl', `<div style="position:relative;width:46px;height:230px">
       <div style="position:absolute;left:20px;top:26px;bottom:24px;width:7px;border-radius:4px;background:rgba(255,255,255,0.22)"></div>
       <div data-ch2="fill" style="position:absolute;left:20px;bottom:24px;width:7px;border-radius:4px;height:0;background:linear-gradient(#fff6c8,#ffd23f)"></div>

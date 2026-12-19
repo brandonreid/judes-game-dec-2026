@@ -436,7 +436,7 @@ export default class UfoChaseChapter extends Chapter {
     this.hudFill = el.querySelector('.ch3-fill');
     this.hudPip = el.querySelector('.ch3-pip');
     this.hudTrack = el.querySelector('.ch3-track');
-    hud.set('bl', '<span class="pill keys">WASD / Arrows = steer &nbsp;·&nbsp; SPACE = barrel roll</span>');
+    hud.set('bl', '<span class="pill keys">Arrow keys = steer &nbsp;·&nbsp; SPACE = barrel roll</span>');
     hud.set('br', '<span class="pill ch3-roll">🌀 Roll</span>');
     this.hudRoll = hud.slots.br.querySelector('.ch3-roll');
     this._hudLastPct = -1;
