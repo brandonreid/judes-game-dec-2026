@@ -49,22 +49,35 @@ export class UI {
     await this.wait(0.6);
   }
 
-  /** Queue of caption lines. Each line: string or {who, text, hold}. Space/Enter/click skips ahead. */
-  async say(lines, { hold = null } = {}) {
+  /**
+   * Queue of caption lines. Each line: string or {who, text, hold, auto}.
+   * Conversations wait for the player: E / Enter / click (controller ▢ △ ○) goes to the next line.
+   * That press is swallowed so it doesn't also open a door or start a swing.
+   * One-line quips ("Wheee!") and lines marked auto ({ auto: true } or line.auto) still move on by themselves,
+   * and every line eventually moves on anyway, so a caption can never get stuck during action.
+   */
+  async say(lines, { hold = null, auto = false } = {}) {
     if (!Array.isArray(lines)) lines = [lines];
     const token = ++this._sayToken;
+    this._cancelWait?.();
     this.isTalking = true;
-    for (const line of lines) {
+    for (let i = 0; i < lines.length; i++) {
       if (token !== this._sayToken) return;
-      const l = typeof line === 'string' ? { text: line } : line;
+      const l = typeof lines[i] === 'string' ? { text: lines[i] } : lines[i];
+      const plain = String(l.text).replace(/<[^>]*>/g, '');
+      // one-liners (quips while you play) time out by themselves; conversations wait for the player
+      const timed = auto || l.auto || lines.length === 1;
       const col = l.who && SPEAKER_COLORS[String(l.who).replace(/<[^>]*>/g, '').trim().toLowerCase()];
-      this.captionEl.innerHTML = `${l.who ? `<span class="who"${col ? ` style="color:${col}"` : ''}>${l.who}</span>` : ''}${l.text}`;
+      const more = i < lines.length - 1;
+      const next = timed ? '' : `<span class="next">${this.padGlyphs ? '▢' : 'E'} ${more ? '▸' : '✓'}</span>`;
+      this.captionEl.innerHTML = `${l.who ? `<span class="who"${col ? ` style="color:${col}"` : ''}>${l.who}</span>` : ''}${l.text}${next}`;
+      this.captionEl.classList.toggle('waiting', !timed);
       this.captionEl.classList.add('show');
-      const secs = l.hold ?? hold ?? Math.min(5, 1.6 + l.text.length * 0.045);
-      await this._waitOrSkip(secs);
+      const read = l.hold ?? hold ?? Math.min(6, 2 + plain.length * 0.05);
+      await this._waitOrSkip(timed ? read : Math.max(9, read * 3));
     }
     if (token !== this._sayToken) return;
-    this.captionEl.classList.remove('show');
+    this.captionEl.classList.remove('show', 'waiting');
     this.isTalking = false;
     await this.wait(0.25);
   }
@@ -72,19 +85,34 @@ export class UI {
   _waitOrSkip(secs) {
     return new Promise((resolve) => {
       const start = performance.now();
-      const minShow = 350;
-      const done = () => { window.removeEventListener('keydown', onKey); clearTimeout(t); resolve(); };
-      const onKey = (e) => {
-        if ((e.code === 'Enter' || e.code === 'KeyE') && performance.now() - start > minShow) done();
+      const minShow = 300;
+      const done = () => {
+        window.removeEventListener('keydown', onKey, true);
+        this.captionEl.removeEventListener('pointerdown', onClick);
+        clearTimeout(t);
+        if (this._cancelWait === done) this._cancelWait = null;
+        resolve();
       };
-      window.addEventListener('keydown', onKey);
+      const onKey = (e) => {
+        if (e.code !== 'Enter' && e.code !== 'KeyE') return;
+        if (this.menuOpen) return; // pause menu has the keys
+        // Swallow the press (capture phase runs before Input's listener) so it only advances the talk.
+        e.stopImmediatePropagation();
+        if (!e.repeat && performance.now() - start > minShow) done();
+      };
+      const onClick = () => { if (performance.now() - start > minShow) done(); };
+      window.addEventListener('keydown', onKey, true);
+      this.captionEl.addEventListener('pointerdown', onClick);
       const t = setTimeout(done, secs * 1000);
+      this._cancelWait = done;
     });
   }
 
   /** Stop any running say() queue immediately. */
   stopTalking() {
     this._sayToken++;
+    this._cancelWait?.();
+    this.captionEl.classList.remove('waiting');
     this.isTalking = false;
     this.captionEl.classList.remove('show');
   }

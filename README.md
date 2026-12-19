@@ -9,7 +9,7 @@ parkour up to the Moon, get blown into space to chase the UFO, and find your way
 |---|---|
 | 1. The Great House Escape | Sneak past Mr. Pickles and Sweepy the robot vacuum. Hold **Shift** to dim your glow. |
 | 2. Night Parkour to the Moon | Jump, double-jump, and glide up rooftops and clouds to the Moon. |
-| 3. UFO Chase | Fly through space, dodge planets, hit the Zoomie Dwarf Planets to boost! |
+| 3. UFO Chase | Fly through space, dodge planets, hit the Zoomie Dwarf Planets to boost! Catch a shooting star for a Star Shield. |
 | 4. Home Sweet Planet | Explore your own tiny planet, find the Glow Seeds and the secrets. |
 
 **After the ending: Galaxy Friends.** Your front door starts glowing. Go inside, hop in the fireplace, and blast
@@ -23,7 +23,7 @@ up the chimney to the **Star Map**. Visit four tiny planets, help a new friend o
 | Jingle Rock | Tootle | Copy Tootle's song by stepping on the glowing pads |
 | Chilly Ball | Flurry | Slide across the ice and light the 4 beacons |
 
-**Controls:** WASD / arrows move · Space jump (or barrel roll in space) · Shift star power · E interact · mouse looks around (click the game) · Esc pause.
+**Controls:** WASD / arrows move · Space jump / double jump (or barrel roll in space) · Shift star power · E interact & next line of talking · mouse looks around (click the game) · Esc pause.
 
 **Controller (PS5 DualSense, Xbox, etc.):** left stick move · right stick look · ✕ jump / barrel roll · R2, L2, R1 or L1 star power ·
 ▢ / △ / ○ use & skip captions · Options pause. In menus: D-pad or stick to choose, ✕ to pick, ○ to go back. It rumbles on bumps!

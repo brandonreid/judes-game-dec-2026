@@ -493,20 +493,38 @@ export class HomeLife {
       const C = this.chimneyTop, U = this.houseUp;
       pip.group.rotation.set(0, 0, 0);
       frameQuat(U, _v.crossVectors(U, this.houseFwd).normalize(), pip.group.quaternion);
-      pip.group.position.copy(C);
+      // Pip starts hidden down inside the chimney (a touch smaller so the star fits the flue)
+      const IN = 1.35, scale0 = pip.scaler.scale.x;
+      pip.scaler.scale.setScalar(scale0 * 0.85);
+      pip.group.position.copy(C).addScaledVector(U, -IN);
       pip.setShadow(null);
       this.camHold = this._chimneyPose(_v.copy(C).addScaledVector(U, 1.0));
+      // rumble: the chimney puffs smoke and sparks while Pip zooms up the inside
+      await this.anim(0.45, (k, dt) => {
+        if (Math.random() < dt * 40) ch.particles.emit(_v.copy(C).add(_v2.randomDirection().multiplyScalar(0.25)), { vel: _v2.copy(U).multiplyScalar(rand(1.5, 3)).add(_v.randomDirection().multiplyScalar(0.5)), color: Math.random() < 0.7 ? 0x8a84a0 : PALETTE.star, size: 0.5, life: 0.7 });
+      });
+      g.shake(0.18, 0.25);
       ch.particles.burst(C, { count: 30, color: [0x55506a, 0x8a84a0, 0x3a3548], speed: 3, size: 0.6, life: 0.9, drag: 0.4 });
       ch.particles.burst(C, { count: 30, color: [PALETTE.star, 0xffffff, PALETTE.stardust], speed: 6, size: 0.4, life: 0.8, drag: 0.4 });
       a.sfx('whoosh', { pitch: 1.3 });
       a.tone({ freq: 500, slideTo: 1600, dur: 0.6, type: 'sine', vol: 0.07 });
-      await this.anim(1.15, (k, dt) => {
-        const e = 1 - (1 - k) * (1 - k);
-        pip.group.position.copy(C).addScaledVector(U, 0.3 + e * 32);
-        this.camHold.look.copy(C).addScaledVector(U, 1.0 + e * 6);
+      let popped = false;
+      await this.anim(1.6, (k, dt) => {
+        // straight up the middle of the flue: POP out the top, a beat, then rocket away
+        const P = 0.28;
+        let y;
+        if (k < P) { const u = k / P; y = -IN + (IN + 1.3) * (1 - (1 - u) * (1 - u) * (1 - u)); }
+        else {
+          if (!popped) { popped = true; pip.squash(-0.5); a.sfx('boost'); g.shake(0.12, 0.2); }
+          const u = (k - P) / (1 - P); y = 1.3 + u * u * 34;
+        }
+        pip.group.position.copy(C).addScaledVector(U, y);
+        pip.scaler.scale.setScalar(scale0 * (0.85 + 0.15 * Math.min(1, k / P)));
+        this.camHold.look.copy(C).addScaledVector(U, 1.0 + Math.max(0, y) * 0.18);
         if (Math.random() < dt * 70) ch.particles.emit(pip.group.position, { vel: _v2.copy(U).multiplyScalar(-2).add(_v.randomDirection().multiplyScalar(0.8)), color: [PALETTE.star, PALETTE.stardust, PALETTE.pink][Math.floor(Math.random() * 3)], size: 0.45, life: 0.7 });
         if (Math.random() < dt * 1.5) pip.spin();
       });
+      pip.scaler.scale.setScalar(scale0);
     }
     // off to the Star Map
     this.save.houseBlastSeen = true;

@@ -16,7 +16,7 @@ import { SphereBody, GRAVITY } from './world.js';
 import { frameQuat, projectTangent } from './math.js';
 
 export const TUNING = {
-  walk: 6, back: 4.5, turn: (150 * Math.PI) / 180, jump: 8, gravity: GRAVITY,
+  walk: 6, back: 4.5, turn: (150 * Math.PI) / 180, jump: 8, doubleJump: 7.5, gravity: GRAVITY,
   coyote: 0.1, buffer: 0.13, mouseTurn: 0.0026,
   height: 0.9, radius: 0.35,
 };
@@ -59,6 +59,7 @@ export class SpherePlayer {
     this.jumpBuf -= dt;
     this.coyote = b.grounded ? T.coyote : this.coyote - dt;
     if (this.jumpBuf > 0 && this.coyote > 0) this.jump(T.jump);
+    else this.airJump(control);
 
     const ev = b.physics(dt, this.world, prevH, { gravity: T.gravity, height: T.height, rad: T.radius });
     if (ev?.type === 'land') this._land(ev.impact);
@@ -83,6 +84,24 @@ export class SpherePlayer {
     this.coyote = 0; this.jumpBuf = 0;
     this.ch.game.audio.sfx('jump');
     this.pip.squash(-0.25);
+    this.onJump?.();
+  }
+
+  /**
+   * Double jump: one extra jump in the air (like the rooftops in Chapter 2). Call right after the
+   * ground-jump check; it only fires on a fresh press while airborne.
+   */
+  airJump(control) {
+    const b = this.body;
+    if (b.grounded) { this.airJumps = 1; return; }
+    if (!control || !(this.airJumps > 0) || !this.ch.game.input.pressed('Jump') || this.coyote > 0) return;
+    this.airJumps = 0;
+    b.vh = Math.max(b.vh, this.T.doubleJump); b.jumped = true; this.jumpBuf = 0;
+    this.ch.game.audio.sfx('doubleJump');
+    this.pip.spin();
+    this.pip.squash(-0.2);
+    b.worldPos(this.world, 0.2, _v);
+    this.ch.particles.burst(_v, { count: 14, color: [PALETTE.star, PALETTE.starGlow, 0xffffff], speed: 3, size: 0.3, life: 0.45, drag: 0.6 });
     this.onJump?.();
   }
 

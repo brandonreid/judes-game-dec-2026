@@ -149,8 +149,9 @@ function house(B, dir, heading) {
     g.add(frame);
   }
   // chimney + star on top
-  g.add(part(new THREE.CylinderGeometry(0.35, 0.4, 1.6, 10), 0xd0607a, { pos: [-1.3, 2.9, -0.9] }));
-  g.add(part(new THREE.CylinderGeometry(0.45, 0.45, 0.2, 10), 0x9a3c58, { pos: [-1.3, 3.7, -0.9] }));
+  // wide enough for Pip to fit inside when blasting off
+  g.add(part(new THREE.CylinderGeometry(0.6, 0.66, 1.6, 12), 0xd0607a, { pos: [-1.3, 2.9, -0.9] }));
+  g.add(part(new THREE.CylinderGeometry(0.72, 0.72, 0.2, 12), 0x9a3c58, { pos: [-1.3, 3.7, -0.9] }));
   g.add(part(new THREE.OctahedronGeometry(0.45, 0), roofStar, { pos: [0, 3.55, 0], glow: 1.6, scale: [1, 1.3, 0.5] }));
   // little lanterns by the door
   for (const s of [-1, 1]) {

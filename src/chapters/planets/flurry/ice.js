@@ -134,6 +134,7 @@ export class IcePlayer extends SpherePlayer {
     this.jumpBuf -= dt;
     this.coyote = b.grounded ? T.coyote : this.coyote - dt;
     if (this.jumpBuf > 0 && this.coyote > 0) this.jump(T.jump);
+    else this.airJump(control);
 
     // physics + bounce off anything we slid into
     _pre.copy(b.up);

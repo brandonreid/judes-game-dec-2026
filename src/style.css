@@ -50,6 +50,13 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: var(--nigh
 }
 .caption.show { opacity: 1; transform: translate(-50%, 0); }
 .caption .who { display: block; font-size: 18px; font-weight: 800; color: var(--star); letter-spacing: 1px; text-transform: uppercase; }
+.caption.waiting { pointer-events: auto; cursor: pointer; padding-right: 64px; }
+.caption .next {
+  position: absolute; right: 14px; bottom: 12px; font-size: 16px; font-weight: 800;
+  padding: 3px 9px; border-radius: 10px; background: var(--star, #ffd23f); color: #1b1440;
+  animation: nextBob 0.9s ease-in-out infinite;
+}
+@keyframes nextBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 .caption .hint { display: block; font-size: 15px; opacity: 0.6; margin-top: 4px; }
 
 /* ---------- HUD ---------- */

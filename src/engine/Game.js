@@ -318,7 +318,11 @@ export class Game {
       <p class="controls" style="opacity:0.55">A game by Jude</p>`, (act) => {
       this.audio.unlock();
       this.audio.sfx('click');
-      if (act === 'play') this.loadChapter(Math.min(this.save.unlocked, CHAPTERS.length) - 1);
+      // After the ending, Continue goes to your finished home planet (friends, open door), not a story replay.
+      if (act === 'play') {
+        if (this.save.finished) this.loadChapter(CHAPTERS.length - 1, { entry: 'continue' });
+        else this.loadChapter(Math.min(this.save.unlocked, CHAPTERS.length) - 1);
+      }
       if (act === 'chapters') this.showChapterSelect(false);
     });
   }
@@ -444,6 +448,8 @@ export class Game {
     this._last = now;
     if (this.debug) this.renderer.info.reset();
     this.input.pollGamepads(dt);
+    this.ui.padGlyphs = this.input.pad.connected;
+    this.ui.menuOpen = this.menuEl.style.display === 'flex';
     this.input.menuMode = this.menuEl.style.display !== 'none';
     this.audio.update();
     // music ducks during captions

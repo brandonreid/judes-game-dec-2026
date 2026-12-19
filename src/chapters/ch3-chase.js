@@ -13,6 +13,7 @@ import {
 } from './ch3/models.js';
 
 // ---- tuning (see docs/GAME_DESIGN.md, Chapter 3)
+const SHIELD_TIME = 2.5; // seconds of Star Shield from catching a shooting star
 const FWD = 40, BOOST = 64, BOOST_TIME = 3;
 const STEER = 12, BOX_X = 8, BOX_Y = 5, EDGE = 1.6;
 const ROLL_TIME = 0.5, ROLL_CD = 1.5;
@@ -96,6 +97,9 @@ export default class UfoChaseChapter extends Chapter {
     this.holder = new THREE.Group();
     this.pip.group.position.y = -0.5 * 0.95;
     this.holder.add(this.pip.group);
+    // Star Shield: catch a shooting star -> a couple of seconds of smashing through everything
+    this.shieldGlow = makeGlow(0x8ff7ff, 4.2, 0);
+    this.holder.add(this.shieldGlow);
     this.holder.rotation.order = 'YXZ';
     this.holder.visible = false;
     s.add(this.holder);
@@ -144,7 +148,7 @@ export default class UfoChaseChapter extends Chapter {
     this.speed = 0;
     this.boostT = 0; this.boostAmt = 0; this.fovKick = 0;
     this.rollT = 0; this.rollCd = 0;
-    this.hitT = 0; this.invuln = 0;
+    this.hitT = 0; this.invuln = 0; this.shield = 0;
     this.flash = 0; this.hurt = 0;
     this.gap = 100; this.gapVis = 100;
     this.runT = 0; this.phase = 1; this.phaseT = 0;
@@ -424,7 +428,7 @@ export default class UfoChaseChapter extends Chapter {
     this.fovKick = 6;
     this._buildHud();
     this.wait(1.2).then(() => {
-      if (this.state === 'play') this.say([{ who: 'Zib', text: 'Nyeh nyeh! Can\'t catch me!' }, { who: 'Pip', text: 'Give back my Star Map!' }]);
+      if (this.state === 'play') this.say([{ who: 'Zib', text: 'Nyeh nyeh! Can\'t catch me!' }, { who: 'Pip', text: 'Give back my Star Map!' }], { auto: true });
     });
   }
 
@@ -491,6 +495,7 @@ export default class UfoChaseChapter extends Chapter {
     if (this.rollT > 0) this._sparkle(2, PALETTE.star, 0.26);
 
     this.invuln = Math.max(0, this.invuln - dt);
+    this._updateShield(dt);
     this.hitT = Math.max(0, this.hitT - dt);
     this.boostT = Math.max(0, this.boostT - dt);
 
@@ -503,7 +508,7 @@ export default class UfoChaseChapter extends Chapter {
     if (this.runT >= SAFETY_AT) {
       d -= GAP_SAFETY * dt;
       floor = 0;
-      if (!this.said.gas) { this.said.gas = true; this.say([{ who: 'Zib', text: 'Uh oh... sputter... out of gas!' }]); }
+      if (!this.said.gas) { this.said.gas = true; this.say([{ who: 'Zib', text: 'Uh oh... sputter... out of gas!' }], { auto: true }); }
       if (Math.random() < dt * 12) {
         _p.copy(this.ufoPos).add(_v.set((Math.random() - 0.5) * 3, -0.5, 2.5));
         this.particles.emit(_p, { vel: _v.set((Math.random() - 0.5) * 3, Math.random() * 2, this.speed * 0.8), color: 0x8892a6, size: 2.2, life: 1.2 });
@@ -511,7 +516,7 @@ export default class UfoChaseChapter extends Chapter {
     }
     this.gapFloor = floor;
     this._addGap(d);
-    if (this.gap < 30 && !this.said.close && this.phase === 3) { this.said.close = true; this.say([{ who: 'Zib', text: 'Eek! You\'re getting close!' }]); }
+    if (this.gap < 30 && !this.said.close && this.phase === 3) { this.said.close = true; this.say([{ who: 'Zib', text: 'Eek! You\'re getting close!' }], { auto: true }); }
 
     // ---- spawning (fixed seeded timeline)
     this._spawn(dt);
@@ -541,9 +546,9 @@ export default class UfoChaseChapter extends Chapter {
   }
 
   _phaseCaption(n) {
-    if (n === 2) this.say([{ who: 'Pip', text: 'Whoa, giant planets! Swerve around them!' }]);
+    if (n === 2) this.say([{ who: 'Pip', text: 'Whoa, giant planets! Swerve around them!' }], { auto: true });
     if (n === 3) {
-      this.say([{ who: 'Zib', text: 'Take THIS! Space junk attack!' }]);
+      this.say([{ who: 'Zib', text: 'Take THIS! Space junk attack!' }], { auto: true });
       this.game.ui.toast('JUNK STORM!', 1.4);
       this.game.audio.sfx('spotted');
     }
@@ -676,7 +681,7 @@ export default class UfoChaseChapter extends Chapter {
     if (!this.said.firstRing) {
       this.said.firstRing = true;
       this.wait(2.5).then(() => {
-        if (this.state === 'play') this.say([{ who: 'Pip', text: 'A Zoomie Dwarf Planet! Fly through the ring!' }]);
+        if (this.state === 'play') this.say([{ who: 'Pip', text: 'A Zoomie Dwarf Planet! Fly through the ring!' }], { auto: true });
       });
     }
   }
@@ -752,7 +757,9 @@ export default class UfoChaseChapter extends Chapter {
     const travel = (-z * 0.82) / this.speed;
     const x0 = side * 26;
     Object.assign(c, { on: true, x: x0, y: this._r(-3.5, 3.5), z, pz: z, vx: -x0 / travel, hit: false, passed: false, dodged: false });
+    c.caught = false;
     c.group.visible = true;
+    if (!this.said.comet && this.state === 'play') { this.said.comet = true; this.say([{ who: 'Pip', text: 'A shooting star! I bet I can catch it!' }], { auto: true }); }
     c.tailPivot.rotation.set(0, 0, side > 0 ? Math.PI / 2 : -Math.PI / 2);
   }
 
@@ -844,7 +851,7 @@ export default class UfoChaseChapter extends Chapter {
       c.pz = c.z; c.z += dz; c.x += c.vx * dt;
       c.group.position.set(c.x, c.y, c.z);
       c.head.rotation.x += dt * 2; c.head.rotation.y += dt * 3;
-      if (play) this._contact(c, c.r, 'comet');
+      if (play) this._contact(c, c.r + 0.9, 'comet'); // generous: catching one should feel easy
       if (Math.random() < dt * 30) {
         _p.set(c.x, c.y, c.z);
         _v.set(-c.vx * 0.3 + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2);
@@ -923,13 +930,15 @@ export default class UfoChaseChapter extends Chapter {
 
   /** Swept sphere test against Pip (sphere at (px, py, 0)). Handles hit / roll-dodge / near-miss. */
   _contact(o, r, kind) {
-    if (o.hit) return;
+    if (o.hit || (kind === 'comet' && o.caught)) return;
     const R = r + PIP_R;
     const zmin = Math.min(o.pz, o.z), zmax = Math.max(o.pz, o.z);
     const cz = zmin > 0 ? zmin : zmax < 0 ? zmax : 0;
     const dx = o.x - this.px, dy = o.y - this.py;
     const d2 = dx * dx + dy * dy;
     if (d2 + cz * cz < R * R) {
+      if (kind === 'comet') { this._catchStar(o); return; }
+      if (this.shield > 0) { this._smash(o, kind); return; }
       if (this.rollT > 0) {
         if (!o.dodged) {
           o.dodged = true;
@@ -965,12 +974,58 @@ export default class UfoChaseChapter extends Chapter {
     this.px = clamp(p.x + dx * need, -BOX_X, BOX_X);
     this.py = clamp(p.y + dy * need, -BOX_Y, BOX_Y);
     this.vx += dx * 6; this.vy += dy * 6;
-    if (!p.hit && this.invuln <= 0 && this.rollT <= 0) {
+    if (!p.hit && this.invuln <= 0 && this.shield <= 0 && this.rollT <= 0) {
       p.hit = true;
       this._hit(null, 'planet');
       _p.set(this.px - dx * 0.6, this.py - dy * 0.6, 0);
       this.particles.burst(_p, { count: 20, color: [p.mat.color.getHex(), 0xffffff], speed: 6, size: 0.6, life: 0.6 });
     }
+  }
+
+  /** Caught a shooting star: Star Shield for a couple of seconds. */
+  _catchStar(c) {
+    const g = this.game;
+    c.caught = true; c.on = false; c.group.visible = false;
+    this.shield = SHIELD_TIME;
+    g.audio.sfx('boost');
+    g.audio.sfx('sparkle', { pitch: 1.3 });
+    g.input.rumble(0.3, 0.6, 180);
+    g.ui.toast('STAR SHIELD!', 1.2);
+    this.pip.spin();
+    this.pip.setMood('happy');
+    _p.set(this.px, this.py, 0);
+    this.particles.burst(_p, { count: 36, color: [0x8ff7ff, PALETTE.star, 0xffffff], speed: 9, size: 0.7, life: 0.7, drag: 0.5 });
+    this._sparkle(20, 0x8ff7ff, 0.6);
+    if (!this.said.shield) { this.said.shield = true; this.say([{ who: 'Pip', text: 'Star Shield! Nothing can stop me!' }], { auto: true }); }
+  }
+
+  /** Shielded Pip plows straight through an obstacle. */
+  _smash(o, kind) {
+    const g = this.game;
+    o.hit = true;
+    const col = kind === 'junk' ? this.junkTypes[o.type].chunk : 0x9a8fbf;
+    this._shatter(o.x, o.y, Math.min(o.z, -1.5), col, kind === 'rock' ? o.r : 1.2);
+    g.audio.sfx('thud', { pitch: 1.4, vol: 0.6 });
+    g.audio.sfx('sparkle');
+    g.shake(0.12, 0.15);
+    g.ui.toast('SMASH!', 0.6);
+    this._sparkle(10, 0x8ff7ff, 0.5);
+  }
+
+  _updateShield(dt) {
+    this.shield = Math.max(0, this.shield - dt);
+    const on = this.shield > 0;
+    // blink during the last moment so it's clear it's about to run out
+    const ending = on && this.shield < 0.7 && Math.sin(this.time * 40) < 0;
+    const target = on && !ending ? 0.85 : 0;
+    const m = this.shieldGlow.material;
+    m.opacity = damp(m.opacity, target, 14, dt);
+    m.color.setHSL(0.5 + Math.sin(this.time * 6) * 0.08, 1, 0.72);
+    this.shieldGlow.position.copy(this.pip.group.position);
+    this.shieldGlow.scale.setScalar(4.2 + Math.sin(this.time * 12) * 0.25);
+    if (on && Math.random() < dt * 25) this._sparkle(1, 0x8ff7ff, 0.35);
+    if (this._shieldWasOn && !on && this.state === 'play') this.pip.setMood('determined');
+    this._shieldWasOn = on;
   }
 
   _hit(o, kind) {
@@ -997,7 +1052,7 @@ export default class UfoChaseChapter extends Chapter {
     }
     if (!this.said.firstHit) {
       this.said.firstHit = true;
-      this.say([{ who: 'Pip', text: 'Oof! Try SPACE to barrel roll!' }]);
+      this.say([{ who: 'Pip', text: 'Oof! Try SPACE to barrel roll!' }], { auto: true });
     }
   }
 

@@ -17,7 +17,7 @@ import { bakeGroup, part } from './ch4/bake.js';
 import { HomeLife } from './ch4/home.js';
 import { FRIENDS } from './shared/friends/index.js';
 
-const WALK = 6, BACK = 4.5, TURN = (150 * Math.PI) / 180, JUMP = 8, GRAV = 20, STEP = 0.5;
+const WALK = 6, BACK = 4.5, TURN = (150 * Math.PI) / 180, JUMP = 8, DOUBLE_JUMP = 7.5, GRAV = 20, STEP = 0.5;
 const PIP_R = 0.35, PIP_H = 0.9;
 const T_LAND = 4.1, T_INTRO = 4.7;
 const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12);
@@ -459,6 +459,15 @@ export default class PlanetChapter extends Chapter {
       this.game.audio.sfx('jump');
       this.pip.squash(-0.25);
       if (this.zibBody.grounded && this.zibFree) this.zibHopT = 0.12;
+    } else if (b.grounded) this.airJumps = 1;
+    else if (ctl && this.airJumps > 0 && this.coyote <= 0 && inp.pressed('Jump')) {
+      // double jump, same as the rooftops in Chapter 2
+      this.airJumps = 0; this.jumpBuf = 0;
+      b.vh = Math.max(b.vh, DOUBLE_JUMP);
+      this.game.audio.sfx('doubleJump');
+      this.pip.spin();
+      this.pip.squash(-0.2);
+      this.particles.burst(this.pip.group.position, { count: 14, color: [PALETTE.star, 0xffffff], speed: 3, size: 0.3, life: 0.45, drag: 0.6 });
     }
     if (!b.grounded) { b.vh -= GRAV * dt; b.h += b.vh * dt; }
     this._collide(b, prevH);
