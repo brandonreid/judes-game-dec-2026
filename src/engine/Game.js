@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Input } from './Input.js';
 import { Audio } from './Audio.js';
 import { UI } from './UI.js';
+import { TouchControls, isTouchDevice } from './Touch.js';
 import { StarHero } from './StarHero.js';
 import { makeStarfield, makeSkyDome, PALETTE, glowMat, makeGlow, rand } from './fx.js';
 
@@ -33,7 +34,9 @@ export class Game {
 
     // ---- renderer
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    // Phones have very dense screens (3x); 1.5x looks the same at arm's length and is much cheaper.
+    this._maxDpr = isTouchDevice() ? 1.5 : 1.75;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this._maxDpr));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
@@ -55,6 +58,8 @@ export class Game {
     this.input = new Input(canvas);
     this.audio = new Audio();
     this.ui = new UI(uiRoot);
+    this.touch = new TouchControls(this.input, uiRoot);
+    this.input.touch = this.touch;
     this.save = this._loadSave();
 
     // ---- state
@@ -85,6 +90,11 @@ export class Game {
     const unlock = () => { this.audio.unlock(); };
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
+    // switching apps / locking the phone mid-game pauses it
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pause(); });
+    // iPhone Safari only lets sound start from these
+    window.addEventListener('touchend', unlock);
+    window.addEventListener('click', unlock);
 
     // losing pointer lock while playing (Esc) = pause
     document.addEventListener('pointerlockchange', () => {
@@ -171,6 +181,7 @@ export class Game {
     if (this.state === 'loading') return;
     // A newer load supersedes any older one still awaiting (e.g. a load started during a title card).
     const token = ++this._loadToken;
+    if (this._perf) this._perf.grace = 4; // loading hitches don't count as "slow device"
     const stale = () => token !== this._loadToken;
     this.state = 'loading';
     this._hideMenu();
@@ -285,7 +296,7 @@ export class Game {
   }
   _pauseMenuHtml() {
     return `<h2>Paused</h2>
-      <div class="row" style="flex-direction:column;align-items:center">
+      <div class="row pause-list" style="flex-direction:column;align-items:center">
         <button data-act="resume">Keep Playing</button>
         <button class="secondary" data-act="checkpoint">Back to Checkpoint</button>
         ${(this.chapter?.pauseMenuExtras || []).map((x) => `<button class="secondary" data-act="${x.act}">${x.label}</button>`).join('')}
@@ -313,8 +324,11 @@ export class Game {
         <button data-act="play">${this.save.unlocked > 1 ? 'Continue' : 'Play'}</button>
         <button class="secondary" data-act="chapters">Chapter Select</button>
       </div>
+      ${this.touch.active ? `
+      <p class="controls" style="margin-top:14px">👍 Left thumb = move (push gently to sneak) &nbsp;·&nbsp; ⤒ JUMP &nbsp;·&nbsp; stand still = Star Map</p>
+      <p class="controls">👆 Tap the bubbles to talk &amp; play &nbsp;·&nbsp; drag the right side to look around &nbsp;·&nbsp; hold your phone sideways</p>` : `
       <p class="controls" style="margin-top:18px">Arrow keys = move &nbsp;·&nbsp; Space = jump &nbsp;·&nbsp; Shift = star power &nbsp;·&nbsp; Esc = pause</p>
-      <p class="controls">🎮 Controller: stick = move &nbsp;·&nbsp; ✕ = jump &nbsp;·&nbsp; R2 / L2 = star power &nbsp;·&nbsp; ▢ = use &nbsp;·&nbsp; right stick = look &nbsp;·&nbsp; Options = pause</p>
+      <p class="controls">🎮 Controller: stick = move &nbsp;·&nbsp; ✕ = jump &nbsp;·&nbsp; R2 / L2 = star power &nbsp;·&nbsp; ▢ = use &nbsp;·&nbsp; right stick = look &nbsp;·&nbsp; Options = pause</p>`}
       <p class="controls" style="opacity:0.55">A game by Jude</p>`, (act) => {
       this.audio.unlock();
       this.audio.sfx('click');
@@ -348,6 +362,7 @@ export class Game {
     this.menuEl.innerHTML = html;
     this.menuEl.style.display = 'flex';
     this.menuEl.onclick = (e) => {
+      this.touch.goFullscreen(); // phones: a menu tap is a good moment to go full screen
       const b = e.target.closest('button[data-act]');
       if (b && !b.disabled) onAction(b.dataset.act);
     };
@@ -395,7 +410,7 @@ export class Game {
   _hideMenu() { this.menuEl.style.display = 'none'; this.menuEl.onclick = null; }
 
   _updateClickHint() {
-    const show = this.state === 'playing' && this.chapter?.usesPointerLock && !document.pointerLockElement && this.chapter.time < 20 && !this.input.pad.connected;
+    const show = this.state === 'playing' && this.chapter?.usesPointerLock && !document.pointerLockElement && this.chapter.time < 20 && !this.input.pad.connected && !this.touch.active;
     this.ui.clickHint(show);
   }
 
@@ -431,6 +446,29 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ loop
+  /**
+   * Safety net for slower phones/laptops: if the game runs under ~40 fps for a few seconds while playing,
+   * step the quality down (sharpness first, then the glow effect). Each step happens at most once.
+   */
+  _watchPerformance(rawDt) {
+    const pf = this._perf ??= { t: 0, frames: 0, slow: 0, level: 0, grace: 4 };
+    if (this.state !== 'playing' || rawDt > 0.5) return;
+    if (pf.grace > 0) { pf.grace -= rawDt; return; }
+    pf.t += rawDt; pf.frames++;
+    if (pf.t < 2.5) return;
+    const fps = pf.frames / pf.t;
+    pf.t = 0; pf.frames = 0;
+    pf.slow = fps < 40 ? pf.slow + 1 : 0;
+    if (pf.slow < 2 || pf.level >= 3) return;
+    pf.slow = 0; pf.level++; pf.grace = 2;
+    const dpr = this.renderer.getPixelRatio();
+    if (pf.level === 1 && dpr > 1) this.renderer.setPixelRatio(1);
+    else if (pf.level <= 2 && this.save.settings.fancyGlow) { pf.level = 2; this.save.settings.fancyGlow = false; }
+    else { pf.level = 3; this.renderer.setPixelRatio(Math.max(0.75, dpr * 0.8)); }
+    this._resize();
+    if (this.debug) console.log('[perf] lowered quality to level', pf.level, 'at', Math.round(fps), 'fps');
+  }
+
   _resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h);
@@ -444,13 +482,20 @@ export class Game {
 
   _frame() {
     const now = performance.now();
-    let dt = Math.min((now - this._last) / 1000, 1 / 20);
+    const rawDt = (now - this._last) / 1000;
+    let dt = Math.min(rawDt, 1 / 20);
     this._last = now;
     if (this.debug) this.renderer.info.reset();
     this.input.pollGamepads(dt);
     this.ui.padGlyphs = this.input.pad.connected;
     this.ui.menuOpen = this.menuEl.style.display === 'flex';
     this.input.menuMode = this.menuEl.style.display !== 'none';
+    // touch screens: controls only while playing; holding the phone upright pauses with a "turn sideways" note
+    const portrait = this.touch.portrait;
+    this.touch.showRotate(portrait);
+    if (portrait && this.state === 'playing') this.pause();
+    this.touch.update(this.state === 'playing' && !this.ui.menuOpen && !this.input.pad.connected && !portrait, Math.min(rawDt, 0.1));
+    this._watchPerformance(rawDt);
     this.audio.update();
     // music ducks during captions
     if (this.audio.musicBus) this.audio.musicBus.gain.value += ((this.ui.isTalking ? 0.18 : 0.35) - this.audio.musicBus.gain.value) * 0.1;
@@ -504,7 +549,7 @@ export class Game {
       const info = this.renderer.info;
       this.debugEl.textContent = `${f.value} fps · ${info.render.calls} calls · ${info.render.triangles} tris · ${this.state}`;
     }
-    if (this.state === 'playing' && this.chapter?.usesPointerLock && (this.chapter.time > 20 || this.input.pad.connected)) this.ui.clickHint(false);
+    if (this.state === 'playing' && this.chapter?.usesPointerLock && (this.chapter.time > 20 || this.input.pad.connected || this.touch.active)) this.ui.clickHint(false);
     this.input.endFrame();
   }
 }

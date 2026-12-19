@@ -274,7 +274,7 @@ export default class GalaxyMap extends Chapter {
 
   _cardHtml(n) {
     const pad = this.game.input.pad.connected;
-    const key = pad ? '✕' : 'SPACE';
+    const key = pad ? '✕' : this.game.touch?.active ? 'JUMP' : 'SPACE';
     if (!n.friend) {
       const all = ORDERED.every((f) => this.game.save.friends.includes(f.id));
       return `<div class="kick">Home</div><div class="name">🏠 Pip's Planet</div>` +

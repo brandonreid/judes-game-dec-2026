@@ -996,7 +996,8 @@ export default class HouseChapter extends Chapter {
     const ctrl = this.ctrl, pip = this.pip, pi = this.pipInfo;
     const playing = this.mode === 'play';
     const dim = playing && input.isDown('Shift');
-    if (dim && !this.hintDone) { this.hintDone = true; g.ui.hud.set('tc', ''); }
+    // (on touch screens dimming happens by itself, so it doesn't mean the hint was learned)
+    if (dim && !this.hintDone && !g.touch?.active) { this.hintDone = true; g.ui.hud.set('tc', ''); }
     if (!this.hintDone && this.time > 14) { this.hintDone = true; g.ui.hud.set('tc', ''); }
     ctrl.speedMultiplier = dim ? 0.5 : 1;
     const ev = ctrl.update(dt, input, CAM_YAW);

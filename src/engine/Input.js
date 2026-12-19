@@ -99,6 +99,8 @@ export class Input {
     // analog stick wins when it's being pushed
     const st = this.pad.stick;
     if (Math.hypot(st.x, st.y) > DEADZONE) return { x: st.x, y: st.y };
+    const ts = this.touch?.stick; // on-screen joystick (Touch.js)
+    if (ts && (ts.x || ts.y)) { const l = Math.max(1, Math.hypot(ts.x, ts.y)); return { x: ts.x / l, y: ts.y / l }; }
     let x = 0, y = 0;
     if (this.isDown('Left')) x -= 1;
     if (this.isDown('Right')) x += 1;
@@ -111,6 +113,7 @@ export class Input {
 
   /** Ask for pointer lock on the next canvas click (for mouse-look chapters). */
   wantPointerLock(on) {
+    if (this.touch?.active) on = false; // touch screens look around by dragging instead
     this.pointerLockWanted = on;
     if (!on && this.mouse.locked) document.exitPointerLock?.();
   }

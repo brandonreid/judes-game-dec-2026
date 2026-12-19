@@ -12,6 +12,8 @@
 //   ui.isTalking                         // true while a say() queue is running
 
 // Speaker name colors (design doc): Pip gold, Zib green, Moon cream, Mr. Pickles orange.
+import { touchText } from './Touch.js';
+
 const SPEAKER_COLORS = { pip: '#FFD23F', zib: '#7CFC6B', moon: '#F4EBC1', 'mr. pickles': '#FF9F45', sweepy: '#FF5A5F' };
 
 export class UI {
@@ -23,6 +25,7 @@ export class UI {
     this.toastEl = this._el('div', 'toast');
     this.hintEl = this._el('div', 'click-hint');
     this.hintEl.textContent = 'Click to look around with the mouse';
+    this.hintEl.dataset.touch = 'Drag on the right side to look around';
     this.hudEl = this._el('div', 'hud');
     this.root.prepend(this.hudEl);
     this.hud = new Hud(this.hudEl);
@@ -64,13 +67,15 @@ export class UI {
     for (let i = 0; i < lines.length; i++) {
       if (token !== this._sayToken) return;
       const l = typeof lines[i] === 'string' ? { text: lines[i] } : lines[i];
-      const plain = String(l.text).replace(/<[^>]*>/g, '');
+      const text = touchText(String(l.text));
+      const plain = text.replace(/<[^>]*>/g, '');
       // one-liners (quips while you play) time out by themselves; conversations wait for the player
       const timed = auto || l.auto || lines.length === 1;
       const col = l.who && SPEAKER_COLORS[String(l.who).replace(/<[^>]*>/g, '').trim().toLowerCase()];
       const more = i < lines.length - 1;
-      const next = timed ? '' : `<span class="next">${this.padGlyphs ? '▢' : 'E'} ${more ? '▸' : '✓'}</span>`;
-      this.captionEl.innerHTML = `${l.who ? `<span class="who"${col ? ` style="color:${col}"` : ''}>${l.who}</span>` : ''}${l.text}${next}`;
+      const btn = this.padGlyphs ? '▢' : document.body.classList.contains('touch') ? 'TAP' : 'E';
+      const next = timed ? '' : `<span class="next">${btn} ${more ? '▸' : '✓'}</span>`;
+      this.captionEl.innerHTML = `${l.who ? `<span class="who"${col ? ` style="color:${col}"` : ''}>${l.who}</span>` : ''}${text}${next}`;
       this.captionEl.classList.toggle('waiting', !timed);
       this.captionEl.classList.add('show');
       const read = l.hold ?? hold ?? Math.min(6, 2 + plain.length * 0.05);
@@ -118,14 +123,14 @@ export class UI {
   }
 
   caption(text, secs = 2.5) {
-    this.captionEl.innerHTML = text;
+    this.captionEl.innerHTML = touchText(text);
     this.captionEl.classList.add('show');
     clearTimeout(this._captionTimer);
     this._captionTimer = setTimeout(() => this.captionEl.classList.remove('show'), secs * 1000);
   }
 
   toast(text, secs = 1.2) {
-    this.toastEl.textContent = text;
+    this.toastEl.textContent = touchText(text);
     this.toastEl.classList.remove('show');
     void this.toastEl.offsetWidth; // restart transition
     this.toastEl.classList.add('show');
@@ -165,7 +170,7 @@ class Hud {
     if (this['_last_' + slot] === html) return;
     this['_last_' + slot] = html;
     this.slots[slot]._bar = null;
-    this.slots[slot].innerHTML = html;
+    this.slots[slot].innerHTML = touchText(html);
   }
   /** A labelled progress bar (0..1). Reuses its DOM so it is cheap every frame. */
   bar(slot, value, label = '') {

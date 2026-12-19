@@ -5,6 +5,9 @@
 //     --steps '[{"wait":4},{"shot":"start"},{"hold":"KeyW","for":1.5},{"press":"Space"},{"wait":0.3},{"shot":"jump"},{"eval":"__game.chapter.ctrl.position"}]'
 //
 // Steps: {wait:s} | {shot:name} | {hold:code, for:s} | {holdMany:[codes], for:s} | {press:code} | {eval:"js expr"} | {click:true}
+//        {tap:[x,y]} | {fingers:[{x,y, x2,y2, t0,t1}], dur:s}  (multi-touch: each finger goes down at t0 s,
+//        slides from x,y to x2,y2, lifts at t1 s; use with --mobile)
+// --mobile: phone held sideways (844x390, 2x, touch screen, mobile).
 // Key codes are KeyboardEvent.code values (KeyW, Space, ShiftLeft, Enter, Escape, ArrowUp...).
 // Env: PLAYTEST_URL (default http://localhost:5199/), BROWSER_PATH (auto-detected).
 import puppeteer from 'puppeteer-core';
@@ -33,7 +36,8 @@ const url = args.url || `${base}?${args.chapter ? `chapter=${args.chapter}&` : '
 const out = args.out || path.join(os.tmpdir(), 'playtest', 'shot');
 fs.mkdirSync(path.dirname(out), { recursive: true });
 const steps = args.steps ? JSON.parse(args.steps) : [{ wait: 4 }, { shot: 'start' }];
-const width = parseInt(args.width || '1280', 10), height = parseInt(args.height || '720', 10);
+const mobile = !!args.mobile;
+const width = parseInt(args.width || (mobile ? '844' : '1280'), 10), height = parseInt(args.height || (mobile ? '390' : '720'), 10);
 
 // Throwaway profile, removed on exit (each one is ~100 MB; they used to pile up and fill the disk).
 const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'playtest-profile-'));
@@ -45,7 +49,7 @@ const browser = await puppeteer.launch({
   headless: true,
   userDataDir: profileDir,
   args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=no-user-gesture-required', `--window-size=${width},${height}`],
-  defaultViewport: { width, height },
+  defaultViewport: mobile ? { width, height, deviceScaleFactor: 2, isMobile: true, hasTouch: true, isLandscape: width > height } : { width, height },
 });
 const page = (await browser.pages())[0] || await browser.newPage();
 const errors = [];
@@ -79,6 +83,34 @@ const sampleFps = async () => {
   if (m) fpsSamples.push({ fps: +m[1], calls: +m[2] });
 };
 
+// multi-touch through the DevTools protocol (what a real thumb + finger on a phone sends)
+const cdp = await page.createCDPSession();
+async function fingers(list, dur) {
+  const end = dur ?? Math.max(...list.map((f) => f.t1 ?? 1));
+  const down = new Set();
+  const t0 = Date.now();
+  for (;;) {
+    const t = (Date.now() - t0) / 1000;
+    const pts = [];
+    let type = 'touchMove';
+    for (const [i, f] of list.entries()) {
+      const a = f.t0 ?? 0, b = f.t1 ?? end;
+      if (t < a || t > b) {
+        if (t > b && down.has(i)) { down.delete(i); type = 'touchEnd'; }
+        continue;
+      }
+      const k = Math.min(1, (t - a) / Math.max(0.15, Math.min(0.3, b - a)));
+      const x = f.x + ((f.x2 ?? f.x) - f.x) * k, y = f.y + ((f.y2 ?? f.y) - f.y) * k;
+      if (!down.has(i)) { down.add(i); type = 'touchStart'; }
+      pts.push({ x, y, id: i, radiusX: 8, radiusY: 8, force: 1 });
+    }
+    if (pts.length || type === 'touchEnd') await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+    if (t >= end) break;
+    await sleep(1 / 30);
+  }
+  if (down.size) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
 for (const s of steps) {
   if (s.wait) { await sleep(s.wait); await sampleFps(); }
   if (s.shot) {
@@ -90,6 +122,8 @@ for (const s of steps) {
   if (s.holdMany) { for (const k of s.holdMany) await page.keyboard.down(k); await sleep(s.for ?? 0.5); for (const k of s.holdMany) await page.keyboard.up(k); }
   if (s.press) { await page.keyboard.press(s.press); await sleep(0.05); }
   if (s.click) { await page.mouse.click(width / 2, height / 2); }
+  if (s.tap) { await page.touchscreen.tap(s.tap[0], s.tap[1]); await sleep(0.05); }
+  if (s.fingers) await fingers(s.fingers, s.dur);
   if (s.eval) {
     try {
       const v = await page.evaluate((code) => { const r = (0, eval)(code); return JSON.stringify(r, (k, x) => (typeof x === 'number' ? Math.round(x * 100) / 100 : x)); }, s.eval);
