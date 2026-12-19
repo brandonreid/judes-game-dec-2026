@@ -279,8 +279,9 @@ function swingFrame(B, dir, heading) {
   const g = new THREE.Group();
   for (const s of [-1, 1]) {
     for (const z of [-1, 1]) {
-      const leg = part(new THREE.CylinderGeometry(0.1, 0.12, 3.4, 6), 0xff8c42, { pos: [s * 1.7, 1.6, z * 0.55] });
-      leg.rotation.x = z * 0.34;
+      // bottom at z = ±0.9, top meets the bar at z = 0 (an A, not a V)
+      const leg = part(new THREE.CylinderGeometry(0.1, 0.12, 3.4, 6), 0xff8c42, { pos: [s * 1.7, 1.6, z * 0.45] });
+      leg.rotation.x = -z * 0.27;
       g.add(leg);
     }
     g.add(part(new THREE.SphereGeometry(0.16, 8, 6), PALETTE.star, { pos: [s * 1.7, 3.25, 0], glow: 1.5 }));

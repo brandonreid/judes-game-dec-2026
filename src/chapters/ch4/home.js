@@ -626,8 +626,9 @@ export class HomeLife {
     this.doorMesh.visible = true;
     const p = this.frame.localToWorld(new THREE.Vector3(0, 1.2, 3.5));
     this.ch.particles.burst(p, { count: 40, color: [PALETTE.lamp, PALETTE.star, 0xffffff], speed: 4, size: 0.4, life: 0.9, drag: 0.4 });
-    await this.ch.wait(6);
-    if (this.ch.mode === 'play') this.ch.say([ZIB('Ooh! Your door is glowing! Can we peek inside?')]);
+    // a gentle reminder if they haven't gone in yet
+    await this.ch.wait(30);
+    if (this.ch.mode === 'play' && !this.game.save.houseBlastSeen) this.ch.say([ZIB('Psst! Go in the glowing door, then hop in the fireplace!')]);
   }
 
   async checkWelcome() {

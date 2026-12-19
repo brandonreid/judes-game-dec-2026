@@ -1085,7 +1085,7 @@ export default class UfoChaseChapter extends Chapter {
     const so = this.boostAmt * 0.85;
     this.speedEl.style.opacity = so.toFixed(3);
     if (so > 0.01) this.speedEl.style.transform = `rotate(${(Math.random() * 7).toFixed(2)}deg) scale(${(1 + Math.random() * 0.05).toFixed(3)})`;
-    if (!boosting && this.game.bloom.strength > 0.8) this.game.setBloom({ strength: Math.max(0.8, this.game.bloom.strength - dt * 0.5) });
+    if (!boosting && this.game.bloomStrength > 0.8) this.game.setBloom({ strength: Math.max(0.8, this.game.bloomStrength - dt * 0.5) });
     this._updateHud(dt);
   }
 

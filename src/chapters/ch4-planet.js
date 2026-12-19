@@ -1189,7 +1189,7 @@ export default class PlanetChapter extends Chapter {
     await this.say([PIP('Welcome home, Zib.'), ZIB('Home... I finally have a HOME!')]);
     this.world.sign.setPopulation(2);
     this.game.markFinished();
-    await this.game.ui.titleCard("Pip's Way Home", 'THE END', 'A game by Jude<br><span style="font-size:0.85em;opacity:0.9">and Dad</span>', 5);
+    await this.game.ui.titleCard("Pip's Way Home", 'THE END...?', 'A game by Jude<br><span style="font-size:0.85em;opacity:0.9">and Dad</span><br><span style="font-size:0.8em;opacity:0.95">✨ Psst... star friends out in space need your help! ✨</span>', 5.5);
     if (!this.alive) return;
     // back to Pip, and keep playing
     this.camTween = { from: this._currentPose(), to: null, t: 0, dur: 2.2 };
@@ -1197,14 +1197,14 @@ export default class PlanetChapter extends Chapter {
     await this.wait(1.2);
     this.fireworks = false;
     this.halo.visible = false;
-    this.game.ui.toast('Keep exploring!', 2.5);
+    this.game.ui.toast('New adventure: find your star friends!', 3);
     this.game.audio.sfx('checkpoint');
     await this.wait(1.0);
     this.endingDone = true;
     this.mode = 'play';
     this.zib.wave();
-    this.say([ZIB('Race you to the swing!')]);
     this.home.openDoor();
+    this.say([ZIB('Pip, look! Your front door is glowing!'), ZIB('Hop in the fireplace and fly to the stars!'), PIP('Lost star friends? Let\'s go find them!')]);
   }
 
   _updateFireworks(dt) {

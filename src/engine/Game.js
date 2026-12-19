@@ -9,6 +9,9 @@ import { Audio } from './Audio.js';
 import { UI } from './UI.js';
 import { StarHero } from './StarHero.js';
 import { makeStarfield, makeSkyDome, PALETTE, glowMat, makeGlow, rand } from './fx.js';
+
+// Global glow amount. Chapters set bloom in their own terms; this scales all of it (0.5 = half glow).
+const BLOOM_SCALE = 0.5;
 import { CHAPTERS, SCENES } from '../chapters/index.js';
 
 const SAVE_KEY = 'pipsWayHome.save.v1';
@@ -41,7 +44,8 @@ export class Game {
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, rt);
     this.renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.45, 0.72);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8 * BLOOM_SCALE, 0.45, 0.72);
+    this.bloomStrength = 0.8; // the chapter-facing value (before BLOOM_SCALE)
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -235,7 +239,7 @@ export class Game {
   }
   hitStop(s = 0.06) { this._hitStop = Math.max(this._hitStop, s); this.input.rumble(0.7, 0.4, 120); }
   setBloom({ strength, radius, threshold } = {}) {
-    if (strength !== undefined) this.bloom.strength = strength;
+    if (strength !== undefined) { this.bloomStrength = strength; this.bloom.strength = strength * BLOOM_SCALE; }
     if (radius !== undefined) this.bloom.radius = radius;
     if (threshold !== undefined) this.bloom.threshold = threshold;
   }
