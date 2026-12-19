@@ -46,6 +46,22 @@ const page = (await browser.pages())[0] || await browser.newPage();
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn') errors.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}\n${e.stack || ''}`));
+// Block Vite's hot-reload socket so other people's file saves don't reload the page mid-test
+// (pass --hmr to keep it).
+if (!args.hmr) {
+  await page.evaluateOnNewDocument(() => {
+    const WS = window.WebSocket;
+    window.WebSocket = function (u, protocols) {
+      const p = [].concat(protocols || []);
+      if (p.includes('vite-hmr') || p.includes('vite-ping')) {
+        return { readyState: 0, send() {}, close() {}, addEventListener() {}, removeEventListener() {} };
+      }
+      return new WS(u, protocols);
+    };
+    window.WebSocket.prototype = WS.prototype;
+    Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+  });
+}
 await page.goto(url, { waitUntil: 'load' });
 await page.bringToFront();
 await page.evaluate(() => { const c = document.querySelector('canvas'); c.tabIndex = 0; c.focus(); });
