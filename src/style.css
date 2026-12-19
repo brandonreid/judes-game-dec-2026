@@ -103,6 +103,9 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: var(--nigh
 .menu button.secondary { background: #fff; box-shadow: 0 6px 0 #9a9ab8; font-size: 22px; }
 .menu button.chapter { font-size: 20px; padding: 12px 20px; min-width: 190px; }
 .menu button.chapter small { display: block; font-size: 14px; font-weight: 600; opacity: 0.7; }
+.menu button.sel { outline: 4px solid #fff; outline-offset: 4px; transform: translateY(-2px) scale(1.04); }
+.menu button:focus { outline: none; }
+.menu button.sel:focus { outline: 4px solid #fff; }
 .menu button:disabled { filter: grayscale(1) brightness(0.6); cursor: not-allowed; transform: none; }
 .menu .controls { font-size: 18px; opacity: 0.75; line-height: 1.6; }
 

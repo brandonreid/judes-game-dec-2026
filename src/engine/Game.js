@@ -84,6 +84,14 @@ export class Game {
       this._updateClickHint();
     });
 
+    // menus: keyboard + controller navigation
+    window.addEventListener('keydown', (e) => this._menuKey(e));
+    this.input.onPadConnect = () => {
+      this.audio.unlock();
+      this.ui.toast('🎮 Controller ready!', 1.6);
+      this.ui.clickHint(false);
+    };
+
     window.__game = this; // handy for debugging/automation
     this._buildTitleScene();
   }
@@ -178,9 +186,10 @@ export class Game {
 
   // ------------------------------------------------------------------ helpers for chapters
   shake(amp = 0.25, dur = 0.25) {
+    this.input.rumble(Math.min(1, amp * 1.6), Math.min(1, amp * 2.4), Math.max(80, dur * 1000));
     if (amp >= this._shake.amp * (1 - this._shake.t / Math.max(0.001, this._shake.dur))) this._shake = { t: 0, dur, amp };
   }
-  hitStop(s = 0.06) { this._hitStop = Math.max(this._hitStop, s); }
+  hitStop(s = 0.06) { this._hitStop = Math.max(this._hitStop, s); this.input.rumble(0.7, 0.4, 120); }
   setBloom({ strength, radius, threshold } = {}) {
     if (strength !== undefined) this.bloom.strength = strength;
     if (radius !== undefined) this.bloom.radius = radius;
@@ -254,6 +263,7 @@ export class Game {
         <button class="secondary" data-act="chapters">Chapter Select</button>
       </div>
       <p class="controls" style="margin-top:18px">WASD / Arrows = move &nbsp;·&nbsp; Space = jump &nbsp;·&nbsp; Shift = star power &nbsp;·&nbsp; Esc = pause</p>
+      <p class="controls">🎮 Controller: stick = move &nbsp;·&nbsp; ✕ = jump &nbsp;·&nbsp; R2 / L2 = star power &nbsp;·&nbsp; ▢ = use &nbsp;·&nbsp; right stick = look &nbsp;·&nbsp; Options = pause</p>
       <p class="controls" style="opacity:0.55">A game by Jude</p>`, (act) => {
       this.audio.unlock();
       this.audio.sfx('click');
@@ -286,12 +296,51 @@ export class Game {
       const b = e.target.closest('button[data-act]');
       if (b && !b.disabled) onAction(b.dataset.act);
     };
+    this.menuEl.onmouseover = (e) => {
+      const b = e.target.closest('button[data-act]');
+      if (b && !b.disabled) this._selectButton(this._menuButtons().indexOf(b));
+    };
     this.ui.clickHint(false);
+    // pre-select a button so controller / keyboard players can navigate right away
+    const btns = this._menuButtons();
+    const first = btns.findIndex((b) => ['play', 'resume'].includes(b.dataset.act));
+    this._selectButton(first >= 0 ? first : 0);
+  }
+
+  _menuButtons() { return [...this.menuEl.querySelectorAll('button[data-act]')].filter((b) => !b.disabled); }
+
+  _selectButton(i) {
+    const btns = this._menuButtons();
+    if (!btns.length) return;
+    this._menuSel = (i + btns.length) % btns.length;
+    btns.forEach((b, j) => b.classList.toggle('sel', j === this._menuSel));
+    btns[this._menuSel].focus({ preventScroll: true });
+  }
+
+  /** Arrow keys / D-pad / stick move the highlight; Cross/Space/Enter press it; Circle/Backspace goes back. */
+  _menuKey(e) {
+    if (this.menuEl.style.display === 'none') return;
+    const prev = ['ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA'], next = ['ArrowDown', 'ArrowRight', 'KeyS', 'KeyD'];
+    if (prev.includes(e.code) || next.includes(e.code)) {
+      e.preventDefault();
+      this._selectButton((this._menuSel ?? 0) + (prev.includes(e.code) ? -1 : 1));
+      this.audio.sfx('blip');
+      return;
+    }
+    // Real keyboard Space/Enter already "click" the focused button; synthetic (controller) ones need a hand.
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.isTrusted) {
+      this._menuButtons()[this._menuSel ?? 0]?.click();
+      return;
+    }
+    if (e.code === 'Backspace') {
+      const back = this.menuEl.querySelector('button[data-act="back"], button[data-act="resume"]');
+      back?.click();
+    }
   }
   _hideMenu() { this.menuEl.style.display = 'none'; this.menuEl.onclick = null; }
 
   _updateClickHint() {
-    const show = this.state === 'playing' && this.chapter?.usesPointerLock && !document.pointerLockElement && this.chapter.time < 20;
+    const show = this.state === 'playing' && this.chapter?.usesPointerLock && !document.pointerLockElement && this.chapter.time < 20 && !this.input.pad.connected;
     this.ui.clickHint(show);
   }
 
@@ -343,6 +392,8 @@ export class Game {
     let dt = Math.min((now - this._last) / 1000, 1 / 20);
     this._last = now;
     if (this.debug) this.renderer.info.reset();
+    this.input.pollGamepads(dt);
+    this.input.menuMode = this.menuEl.style.display !== 'none';
     this.audio.update();
     // music ducks during captions
     if (this.audio.musicBus) this.audio.musicBus.gain.value += ((this.ui.isTalking ? 0.18 : 0.35) - this.audio.musicBus.gain.value) * 0.1;
@@ -396,7 +447,7 @@ export class Game {
       const info = this.renderer.info;
       this.debugEl.textContent = `${f.value} fps · ${info.render.calls} calls · ${info.render.triangles} tris · ${this.state}`;
     }
-    if (this.state === 'playing' && this.chapter?.usesPointerLock && this.chapter.time > 20) this.ui.clickHint(false);
+    if (this.state === 'playing' && this.chapter?.usesPointerLock && (this.chapter.time > 20 || this.input.pad.connected)) this.ui.clickHint(false);
     this.input.endFrame();
   }
 }

@@ -14,6 +14,10 @@ parkour up to the Moon, get blown into space to chase the UFO, and find your way
 
 **Controls:** WASD / arrows move · Space jump (or barrel roll in space) · Shift star power · E interact · mouse looks around (click the game) · Esc pause.
 
+**Controller (PS5 DualSense, Xbox, etc.):** left stick move · right stick look · ✕ jump / barrel roll · R2, L2, R1 or L1 star power ·
+▢ / △ / ○ use & skip captions · Options pause. In menus: D-pad or stick to choose, ✕ to pick, ○ to go back. It rumbles on bumps!
+Plug it in (or pair over Bluetooth) and press any button; works in Chrome, Edge, Brave, Firefox and Safari.
+
 ## Run it locally
 
 ```bash
