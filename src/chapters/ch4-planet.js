@@ -446,7 +446,7 @@ export default class PlanetChapter extends Chapter {
     // seeds + crown
     _v.copy(b.up).multiplyScalar(R + b.h + 0.5);
     for (const s of this.seeds) if (!s.taken && _v.distanceTo(s.world) < 1.3) this._collectSeed(s);
-    if (!this.crown.taken && _v.distanceTo(this.crown.world) < 1.6) this._collectCrown();
+    if (!this.crown.taken && _v.distanceTo(this.crown.world) < 2.4) this._collectCrown(); // generous: anywhere near the canopy middle
 
     // interactions
     if (ctl && inp.pressed('Action')) {
