@@ -16,7 +16,10 @@ const GAME_TITLE = 'STAR ESCAPE';
 const GAME_SUBTITLE = "Pip's Way Home";
 
 function defaultSave() {
-  return { unlocked: 1, stardust: { 1: 0, 2: 0, 3: 0, 4: 0 }, secrets: [], finished: false, friends: [], settings: { fancyGlow: true } };
+  return { unlocked: 1, stardust: { 1: 0, 2: 0, 3: 0, 4: 0 }, secrets: [], finished: false,
+    // post-game galaxy: rescued friend ids, ids already celebrated at home, Wish Tree party played, last map node
+    friends: [], friendsWelcomed: [], partyDone: false, galaxyNode: 'home',
+    settings: { fancyGlow: true } };
 }
 
 export class Game {

@@ -11,5 +11,9 @@ export const CHAPTERS = [
 // Dev shortcut: ?scene=<id> (marks the story finished so the post-game is unlocked).
 export const SCENES = {
   galaxy: { chapter: 4, kicker: '', title: 'The Star Map', sub: 'Pick a planet!', music: 'title', titleHold: 1.6, load: () => import('./galaxy/GalaxyMap.js') },
+  'planet-bloop':  { chapter: 4, kicker: 'Planet', title: 'Puffball Meadow', sub: "Help Bloop find the Puffpups!", music: 'home', titleHold: 1.8, load: () => import('./planets/bloop.js') },
+  'planet-peeka':  { chapter: 4, kicker: 'Planet', title: 'Peekaboo Grove', sub: 'Someone shy lives here...', music: 'sneaky', titleHold: 1.8, load: () => import('./planets/peeka.js') },
+  'planet-tootle': { chapter: 4, kicker: 'Planet', title: 'Jingle Rock', sub: 'Help Tootle remember the song!', music: 'night', titleHold: 1.8, load: () => import('./planets/tootle.js') },
+  'planet-flurry': { chapter: 4, kicker: 'Planet', title: 'Chilly Ball', sub: 'Light up the beacons!', music: 'title', titleHold: 1.8, load: () => import('./planets/flurry.js') },
   'sphere-test': { chapter: 4, kicker: 'Test', title: 'Sphere Kit Test', sub: '', music: 'home', titleHold: 1, load: () => import('./planets/_example.js') },
 };

@@ -3,8 +3,8 @@
 //   game.audio.sfx('jump')                  // play a preset
 //   game.audio.sfx('collect', { pitch: 1.5 }) // pitch multiplier
 //   game.audio.music('sneaky')              // start/switch a loop: sneaky | night | chase | home | title | null
-//   game.audio.tone({ freq, dur, type, vol, slideTo, attack, delay }) // raw blip
-//   game.audio.noise({ dur, vol, filterFreq, filterTo, type })        // raw noise burst
+//   game.audio.tone({ freq, dur, type, vol, slideTo, attack, delay, pan }) // raw blip (pan -1 left .. 1 right)
+//   game.audio.noise({ dur, vol, filterFreq, filterTo, type, pan })        // raw noise burst
 //
 // Presets: jump, doubleJump, land, step, collect, boost, hit, whoosh, alert, spotted,
 //          win, checkpoint, click, hide, wind, blip, fanfare, sparkle, thud.
@@ -64,7 +64,16 @@ export class Audio {
   }
 
   // ---------------------------------------------------------------- primitives
-  tone({ freq = 440, dur = 0.15, type = 'sine', vol = 0.3, slideTo = null, attack = 0.005, delay = 0, bus = null, release = null } = {}) {
+  _out(bus, pan) {
+    const dest = bus || this.sfxBus;
+    if (!pan) return dest;
+    const p = this.ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    p.connect(dest);
+    return p;
+  }
+
+  tone({ freq = 440, dur = 0.15, type = 'sine', vol = 0.3, slideTo = null, attack = 0.005, delay = 0, bus = null, release = null, pan = 0 } = {}) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator();
@@ -75,12 +84,12 @@ export class Audio {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur + (release ?? 0));
-    o.connect(g).connect(bus || this.sfxBus);
+    o.connect(g).connect(this._out(bus, pan));
     o.start(t);
     o.stop(t + dur + (release ?? 0) + 0.05);
   }
 
-  noise({ dur = 0.2, vol = 0.2, filterFreq = 1200, filterTo = null, type = 'bandpass', q = 1, delay = 0, bus = null } = {}) {
+  noise({ dur = 0.2, vol = 0.2, filterFreq = 1200, filterTo = null, type = 'bandpass', q = 1, delay = 0, bus = null, pan = 0 } = {}) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
@@ -93,12 +102,13 @@ export class Audio {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(bus || this.sfxBus);
+    src.connect(f).connect(g).connect(this._out(bus, pan));
     src.start(t, Math.random() * 0.5);
     src.stop(t + dur + 0.05);
   }
 
   // ---------------------------------------------------------------- presets
+  /** Play a preset. opts: pitch multiplier, vol multiplier. */
   sfx(name, { pitch = 1, vol = 1 } = {}) {
     if (!this.ctx) return;
     // de-dupe spam of the same sound within 40ms
