@@ -12,6 +12,17 @@ parkour up to the Moon, get blown into space to chase the UFO, and find your way
 | 3. UFO Chase | Fly through space, dodge planets, hit the Zoomie Dwarf Planets to boost! |
 | 4. Home Sweet Planet | Explore your own tiny planet, find the Glow Seeds and the secrets. |
 
+**After the ending: Galaxy Friends.** Your front door starts glowing. Go inside, hop in the fireplace, and blast
+up the chimney to the **Star Map**. Visit four tiny planets, help a new friend on each, and they move to your planet
+(watch the Population sign go up!). Get all four home for a party.
+
+| Planet | Friend | Quest |
+|---|---|---|
+| Puffball Meadow | Bloop | Boop 5 runaway Puffpups into a conga line and lead them back to the nest |
+| Peekaboo Grove | Peeka | Hide-and-seek: follow the giggles (headphones help!) |
+| Jingle Rock | Tootle | Copy Tootle's song by stepping on the glowing pads |
+| Chilly Ball | Flurry | Slide across the ice and light the 4 beacons |
+
 **Controls:** WASD / arrows move · Space jump (or barrel roll in space) · Shift star power · E interact · mouse looks around (click the game) · Esc pause.
 
 **Controller (PS5 DualSense, Xbox, etc.):** left stick move · right stick look · ✕ jump / barrel roll · R2, L2, R1 or L1 star power ·
