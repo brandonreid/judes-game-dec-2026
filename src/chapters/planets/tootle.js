@@ -346,7 +346,7 @@ export default class TootlePlanet extends MiniPlanet {
     // Star Map: only after a mistake. Otherwise "Listen to Tootle!"
     this._hintCool -= dt;
     const inp = this.game.input;
-    if (inp.pressed('Shift') && this._hintCool <= 0 && (this.state === 'listen' || this.state === 'turn') && !this.objective()) {
+    if (inp.pressed('Shift') && !this.game.touch?.active && this._hintCool <= 0 && (this.state === 'listen' || this.state === 'turn') && !this.objective()) {
       this._hintCool = 2;
       this.game.ui.toast('Listen to Tootle!', 1.4);
     }
