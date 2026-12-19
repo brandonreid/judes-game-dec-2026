@@ -11,6 +11,9 @@
 //   ui.clickHint(true/false)             // "Click to look around" hint
 //   ui.isTalking                         // true while a say() queue is running
 
+// Speaker name colors (design doc): Pip gold, Zib green, Moon cream, Mr. Pickles orange.
+const SPEAKER_COLORS = { pip: '#FFD23F', zib: '#7CFC6B', moon: '#F4EBC1', 'mr. pickles': '#FF9F45', sweepy: '#FF5A5F' };
+
 export class UI {
   constructor(root) {
     this.root = root;
@@ -54,7 +57,8 @@ export class UI {
     for (const line of lines) {
       if (token !== this._sayToken) return;
       const l = typeof line === 'string' ? { text: line } : line;
-      this.captionEl.innerHTML = `${l.who ? `<span class="who">${l.who}</span>` : ''}${l.text}`;
+      const col = l.who && SPEAKER_COLORS[String(l.who).replace(/<[^>]*>/g, '').trim().toLowerCase()];
+      this.captionEl.innerHTML = `${l.who ? `<span class="who"${col ? ` style="color:${col}"` : ''}>${l.who}</span>` : ''}${l.text}`;
       this.captionEl.classList.add('show');
       const secs = l.hold ?? hold ?? Math.min(5, 1.6 + l.text.length * 0.045);
       await this._waitOrSkip(secs);
