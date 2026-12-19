@@ -5,3 +5,11 @@ export const CHAPTERS = [
   { number: 3, title: 'UFO Chase', sub: 'Catch that alien!', music: 'chase', load: () => import('./ch3-chase.js') },
   { number: 4, title: 'Home Sweet Planet', sub: 'Welcome home, Pip.', music: 'home', load: () => import('./ch4-planet.js') },
 ];
+
+// Extra scenes outside the chapter list (post-game galaxy). Loaded with game.loadScene(id, params).
+// `chapter` = which chapter they belong to (HUD / stardust bookkeeping). title/sub/music like chapters.
+// Dev shortcut: ?scene=<id> (marks the story finished so the post-game is unlocked).
+export const SCENES = {
+  galaxy: { chapter: 4, kicker: '', title: 'The Star Map', sub: 'Pick a planet!', music: 'title', titleHold: 1.6, load: () => import('./galaxy/GalaxyMap.js') },
+  'sphere-test': { chapter: 4, kicker: 'Test', title: 'Sphere Kit Test', sub: '', music: 'home', titleHold: 1, load: () => import('./planets/_example.js') },
+};

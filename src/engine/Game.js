@@ -9,14 +9,14 @@ import { Audio } from './Audio.js';
 import { UI } from './UI.js';
 import { StarHero } from './StarHero.js';
 import { makeStarfield, makeSkyDome, PALETTE, glowMat, makeGlow, rand } from './fx.js';
-import { CHAPTERS } from '../chapters/index.js';
+import { CHAPTERS, SCENES } from '../chapters/index.js';
 
 const SAVE_KEY = 'pipsWayHome.save.v1';
 const GAME_TITLE = 'STAR ESCAPE';
 const GAME_SUBTITLE = "Pip's Way Home";
 
 function defaultSave() {
-  return { unlocked: 1, stardust: { 1: 0, 2: 0, 3: 0, 4: 0 }, secrets: [], finished: false, settings: { fancyGlow: true } };
+  return { unlocked: 1, stardust: { 1: 0, 2: 0, 3: 0, 4: 0 }, secrets: [], finished: false, friends: [], settings: { fancyGlow: true } };
 }
 
 export class Game {
@@ -99,7 +99,13 @@ export class Game {
   // ------------------------------------------------------------------ boot
   start() {
     const ch = parseInt(this.params.get('chapter'), 10);
-    if (ch >= 1 && ch <= CHAPTERS.length) {
+    const scene = this.params.get('scene');
+    if (scene && SCENES[scene]) {
+      // dev shortcut: ?scene=galaxy  (acts as if the main story is finished)
+      this.save.unlocked = CHAPTERS.length;
+      this.save.finished = true;
+      this.loadScene(scene);
+    } else if (ch >= 1 && ch <= CHAPTERS.length) {
       this.save.unlocked = Math.max(this.save.unlocked, CHAPTERS.length);
       this.loadChapter(ch - 1);
     } else {
@@ -121,12 +127,40 @@ export class Game {
     if (!this.save.secrets.includes(name)) { this.save.secrets.push(name); this.writeSave(); }
   }
   markFinished() { this.save.finished = true; this.writeSave(); }
+  /** Post-game: an alien friend moved to Pip's planet. Returns true if new. */
+  rescueFriend(id) {
+    if (this.save.friends.includes(id)) return false;
+    this.save.friends.push(id);
+    this.writeSave();
+    return true;
+  }
+  /** Pip + Zib + rescued friends. */
+  get population() { return 2 + this.save.friends.length; }
 
   // ------------------------------------------------------------------ chapter flow
-  async loadChapter(index) {
-    if (this.state === 'loading') return;
+  /**
+   * Load a chapter by index (0-based). params are handed to the chapter as `this.params`
+   * (e.g. loadChapter(3, { entry: 'chimney-return' })). params.skipTitle skips the title card.
+   */
+  loadChapter(index, params = {}) {
     const meta = CHAPTERS[index];
     if (!meta) return;
+    return this._load(meta, index, params, `Chapter ${meta.number}`);
+  }
+
+  /**
+   * Load an extra scene that isn't in the chapter list (galaxy map, mini-planets):
+   *   game.loadScene('galaxy', { from: 'home' })
+   * See SCENES in src/chapters/index.js. They count as part of their `chapter` for HUD/stardust.
+   */
+  loadScene(id, params = {}) {
+    const meta = SCENES[id];
+    if (!meta) { console.warn('unknown scene', id); return; }
+    return this._load(meta, (meta.chapter || 4) - 1, { ...params, sceneId: id }, meta.kicker || '');
+  }
+
+  async _load(meta, index, params, kicker) {
+    if (this.state === 'loading') return;
     this.state = 'loading';
     this._hideMenu();
     this.input.enabled = false;
@@ -137,7 +171,9 @@ export class Game {
 
     const mod = await meta.load();
     const ChapterClass = mod.default;
-    const ch = new ChapterClass(this, meta.number);
+    const ch = new ChapterClass(this, meta.number || meta.chapter || 4);
+    ch.params = params || {};
+    ch.sceneId = params?.sceneId || null;
     this.chapter = ch;
     this.chapterIndex = index;
     this.runStardust = 0;
@@ -152,7 +188,8 @@ export class Game {
     this.renderer.compile(ch.scene, ch.camera);
     this.ui.fadeIn();
     this.audio.music(meta.music);
-    await this.ui.titleCard(`Chapter ${meta.number}`, meta.title, meta.sub, 2.4);
+    if (!params?.skipTitle && meta.title) await this.ui.titleCard(kicker, meta.title, meta.sub || '', meta.titleHold ?? 2.4);
+    else await this.ui.wait(0.4);
     if (this.chapter !== ch) return;
     this.state = 'playing';
     this.input.enabled = true;
