@@ -35,10 +35,15 @@ fs.mkdirSync(path.dirname(out), { recursive: true });
 const steps = args.steps ? JSON.parse(args.steps) : [{ wait: 4 }, { shot: 'start' }];
 const width = parseInt(args.width || '1280', 10), height = parseInt(args.height || '720', 10);
 
+// Throwaway profile, removed on exit (each one is ~100 MB; they used to pile up and fill the disk).
+const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'playtest-profile-'));
+const cleanup = () => { try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {} };
+process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
 const browser = await puppeteer.launch({
   executablePath,
   headless: true,
-  userDataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'playtest-profile-')),
+  userDataDir: profileDir,
   args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=no-user-gesture-required', `--window-size=${width},${height}`],
   defaultViewport: { width, height },
 });
