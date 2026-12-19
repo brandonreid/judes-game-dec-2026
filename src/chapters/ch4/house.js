@@ -231,7 +231,14 @@ export function buildInterior(ch, photos) {
   add(part(new THREE.CylinderGeometry(1.8, 1.8, 0.02, 36), PALETTE.planetTeal, { pos: [-0.4, 0.01, 0.5] }));
   add(part(new THREE.CylinderGeometry(1.35, 1.35, 0.02, 36), PALETTE.pink, { pos: [-0.4, 0.02, 0.5] }));
   add(part(new THREE.CylinderGeometry(0.9, 0.9, 0.02, 36), 0xfff1dc, { pos: [-0.4, 0.03, 0.5] }));
-  add(part(new THREE.OctahedronGeometry(0.5, 0), PALETTE.star, { pos: [-0.4, 0.04, 0.5], scale: [1, 0.04, 1], rot: [0, Math.PI / 4, 0] }));
+  {
+    const sh = new THREE.Shape();
+    for (let i = 0; i <= 10; i++) {
+      const r = i % 2 ? 0.24 : 0.55, a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+      if (i) sh.lineTo(Math.cos(a) * r, Math.sin(a) * r); else sh.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    add(part(new THREE.ShapeGeometry(sh), PALETTE.star, { pos: [-0.4, 0.042, 0.5], rot: [-Math.PI / 2, 0, 0] }));
+  }
 
   // ---- potted plant (south-west corner)
   add(part(new THREE.CylinderGeometry(0.3, 0.22, 0.45, 12), 0xd9774a, { pos: [-3.4, 0.22, 3.45] }));
@@ -254,7 +261,7 @@ export function buildInterior(ch, photos) {
   group.add(staticMesh, glowMesh, view, photoMesh);
 
   // ---- the fire: gold outside, blue inside, plus a glow and a warm light
-  const flameMat = (c, o) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.6), transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const flameMat = (c, o) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.25), transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const outer = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.0, 10, 1, true), flameMat(0xffb347, 0.85));
   outer.geometry.translate(0, 0.5, 0);
   outer.position.set(0, 0.12, -3.5);
@@ -273,7 +280,7 @@ export function buildInterior(ch, photos) {
   tg.translate(0, ROOM.flueY + TUBE_H / 2, 0);
   {
     const p = tg.attributes.position, col = new Float32Array(p.count * 3);
-    const a = new THREE.Color(0x7a2f45), b = new THREE.Color(0x4a1c2c), m = new THREE.Color();
+    const a = new THREE.Color(0x6a2a3c), b = new THREE.Color(0x2e1220), m = new THREE.Color();
     for (let k = 0; k < p.count; k++) {
       const row = Math.floor((p.getY(k) - ROOM.flueY) / 0.4);
       const ang = Math.atan2(p.getZ(k), p.getX(k));
@@ -308,13 +315,13 @@ export function buildInterior(ch, photos) {
     setBoost(k) { boost = k; },
     update(dt) {
       t += dt;
-      const f = 1 + Math.sin(t * 11) * 0.08 + Math.sin(t * 23.7) * 0.05 + boost * 0.6;
-      outer.scale.set(1 + Math.sin(t * 7) * 0.05 + boost * 0.3, f, 1 + Math.cos(t * 9) * 0.05 + boost * 0.3);
+      const f = 1 + Math.sin(t * 11) * 0.08 + Math.sin(t * 23.7) * 0.05 + boost * 0.45;
+      outer.scale.set(1 + Math.sin(t * 7) * 0.05 + boost * 0.15, f, 1 + Math.cos(t * 9) * 0.05 + boost * 0.15);
       outer.rotation.y = t * 1.3;
-      inner.scale.set(1, 1 + Math.sin(t * 15 + 1) * 0.12 + boost * 0.7, 1);
+      inner.scale.set(1, 1 + Math.sin(t * 15 + 1) * 0.12 + boost * 0.5, 1);
       inner.rotation.y = -t * 2;
-      fireGlow.material.opacity = 0.42 + Math.sin(t * 13) * 0.06 + boost * 0.3;
-      light.intensity = (6.5 + Math.sin(t * 12) * 0.6 + Math.sin(t * 31) * 0.4) * (1 + boost);
+      fireGlow.material.opacity = 0.42 + Math.sin(t * 13) * 0.06 + boost * 0.12;
+      light.intensity = (6.5 + Math.sin(t * 12) * 0.6 + Math.sin(t * 31) * 0.4) * (1 + boost * 0.35);
     },
   };
 }
@@ -322,9 +329,9 @@ export function buildInterior(ch, photos) {
 /** The open, glowing front door (outside). Baked; placed in the house's frame. */
 export function makeOpenDoor(ch, frame) {
   const root = new THREE.Group();
-  root.add(part(new THREE.BoxGeometry(1.25, 1.4, 0.04), 0xffc27a, { glow: 1.5, pos: [0, 0.75, 3.27] }));
-  root.add(part(new THREE.CylinderGeometry(0.625, 0.625, 0.04, 18), 0xffc27a, { glow: 1.5, pos: [0, 1.45, 3.27], rot: [Math.PI / 2, 0, 0] }));
-  root.add(part(new THREE.BoxGeometry(0.7, 0.9, 0.02), 0xfff1d0, { glow: 1.8, pos: [0, 0.75, 3.29] }));
+  root.add(part(new THREE.BoxGeometry(1.25, 1.4, 0.04), 0xffa860, { glow: 0.95, pos: [0, 0.75, 3.27] }));
+  root.add(part(new THREE.CylinderGeometry(0.625, 0.625, 0.04, 18), 0xffa860, { glow: 0.95, pos: [0, 1.45, 3.27], rot: [Math.PI / 2, 0, 0] }));
+  root.add(part(new THREE.BoxGeometry(0.7, 0.95, 0.02), 0xffe0b0, { glow: 1.1, pos: [0, 0.8, 3.29] }));
   const hinge = new THREE.Group();
   hinge.position.set(-0.64, 0, 3.3);
   hinge.rotation.y = -1.8;

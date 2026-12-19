@@ -51,7 +51,7 @@ function wrapPi(a) { return ((a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Mat
 export class HomeFriends {
   /**
    * @param ch      the planet chapter (scene, world, _collide, _groundAt, body, game, say...)
-   * @param makers  { id: makeFriend }
+   * @param makers  { id: { make, mod } }  (mod = the friend's module, for optional extras)
    */
   constructor(ch, makers) {
     this.ch = ch;
@@ -59,7 +59,7 @@ export class HomeFriends {
     this.byId = {};
     this.lineReady = true;
     const W = ch.world;
-    for (const [id, make] of Object.entries(makers)) {
+    for (const [id, { make, mod }] of Object.entries(makers)) {
       const info = friendById(id);
       if (!info || !make) continue;
       let f;
@@ -75,19 +75,19 @@ export class HomeFriends {
         who: `<span style="color:${hex(info.color)}">${info.name}</span>`,
         b: { up: new THREE.Vector3(), fwd: new THREE.Vector3(), h: 0, vh: 0, grounded: true },
         anchor: null, target: null, idleT: rand(0.5, 2), hopT: rand(3, 8), lineCD: 0, spinT: 0, walking: false, speed: 0,
-        hold: false, faceDir: null, party: null, homing: false, stuckT: 0, lastD: 0,
+        hold: false, faceDir: null, party: null, homing: false, stuckT: 0, lastD: 0, mod: mod || {},
       };
+      f.setShiver?.(false); // Flurry is toasty now
       this._setupHome(e, info.homeSpot, W);
       this.list.push(e);
       this.byId[id] = e;
     }
-    if (this.byId.bloop) this._makePups();
+    if (this.byId.bloop) this._makePups(this.byId.bloop.mod);
     this.toot = this.byId.tootle ? { t: 4, i: -1, noteT: 0 } : null;
   }
 
   // ------------------------------------------------------------------ setup
   _setupHome(e, spot, W) {
-    const L = W;
     if (spot === 'pond') {
       e.kind = 'pond';
       e.center = W.pond.dir.clone();
@@ -104,15 +104,16 @@ export class HomeFriends {
       e.anchor = ringPoint(e.center, e.basis, e.th, e.ringR);
     } else if (spot === 'arch') {
       e.kind = 'wander';
-      e.anchor = L.archCenter.clone();
-      e.axes = [L.archX.clone(), new THREE.Vector3().crossVectors(L.archCenter, L.archX).normalize()];
+      e.anchor = W.archDir.clone();
+      e.axes = [W.archX.clone(), new THREE.Vector3().crossVectors(W.archDir, W.archX).normalize()];
       e.range = [1.3, 1.1];
     } else if (spot === 'swing') {
       e.kind = 'wander';
       e.anchor = walk(W.swing.dir, W.swing.x, 3.2);
       e.axes = [W.swing.x.clone(), new THREE.Vector3().crossVectors(W.swing.dir, W.swing.x).normalize()];
       e.range = [0.9, 1.2];
-      e.spinner.userData.spins = true;
+      e.center = W.swing.dir.clone();
+      e.frameOut = true;
       e.spinNext = rand(3, 6);
     } else {
       e.kind = 'wander';
@@ -127,8 +128,33 @@ export class HomeFriends {
     e.b.h = this.ch._groundAt(e.b.up, 0).top;
   }
 
-  _makePups() {
-    // one InstancedMesh: fuzzy white ball + 2 eyes + pink cheeks baked with vertex colors
+  _makePups(mod) {
+    this._initCrumbs();
+    // Best: the real Puffpup geometry, instanced (2 draw calls for all 5).
+    if (mod.puffpupGeometries && mod.puffpupMaterials) {
+      try {
+        const geo = mod.puffpupGeometries(), mats = mod.puffpupMaterials();
+        this.pupMeshes = [new THREE.InstancedMesh(geo.body, mats.body, 5), new THREE.InstancedMesh(geo.face, mats.face, 5)];
+        for (const m of this.pupMeshes) { m.frustumCulled = false; this.ch.scene.add(m); }
+        return;
+      } catch (e) { console.warn('puffpup geometry failed', e); this.pupMeshes = null; }
+    }
+    // Next: the Puffpup model if it is cheap (<= 3 meshes each); else our own InstancedMesh.
+    const makePuffpup = mod.makePuffpup;
+    if (makePuffpup) {
+      try {
+        const list = [];
+        for (let k = 0; k < 5; k++) list.push(makePuffpup());
+        let meshes = 0;
+        list[0].group.traverse((o) => { if (o.isMesh) meshes++; });
+        if (meshes <= 3) {
+          this.pupModels = list;
+          for (const p of list) this.ch.scene.add(p.group);
+        } else for (const p of list) p.group.traverse((o) => { o.geometry?.dispose(); });
+      } catch (e) { console.warn('makePuffpup failed', e); this.pupModels = null; }
+    }
+    if (this.pupModels) return;
+    // one InstancedMesh: fuzzy white ball + 2 eyes + a tuft baked with vertex colors
     const parts = [];
     const body = new THREE.SphereGeometry(0.22, 12, 9);
     parts.push(colored(body, 0xfff4fa, new THREE.Matrix4().makeTranslation(0, 0.22, 0)));
@@ -138,9 +164,12 @@ export class HomeFriends {
     parts.push(colored(tuft, 0xffd6ea, new THREE.Matrix4().makeTranslation(0, 0.45, 0)));
     body.dispose(); eye.dispose(); tuft.dispose();
     const geo = Baker.merge(parts);
-    this.pups = new THREE.InstancedMesh(geo, toon(0xffffff, { vertexColors: true }), 5);
-    this.pups.frustumCulled = false;
-    this.ch.scene.add(this.pups);
+    this.pupMeshes = [new THREE.InstancedMesh(geo, toon(0xffffff, { vertexColors: true }), 5)];
+    this.pupMeshes[0].frustumCulled = false;
+    this.ch.scene.add(this.pupMeshes[0]);
+  }
+
+  _initCrumbs() {
     // breadcrumb trail behind Bloop (pre-filled along the pond ring)
     const e = this.byId.bloop;
     this.crumbs = [];
@@ -155,10 +184,11 @@ export class HomeFriends {
     const up = e.b.up;
     let side;
     if (e.kind === 'pond') side = towards(up, e.center, new THREE.Vector3());
-    else if (e.kind === 'peek') side = towards(e.center, up, new THREE.Vector3()).clone();
-    else side = e.axes[1].clone().addScaledVector(up, -e.axes[1].dot(up)).normalize();
-    if (e.kind === 'wander' && side.dot(towards(up, this.ch.body.up, _v)) < 0) side.negate();
-    if (e.kind === 'peek') projectTangent(side, up);
+    else if (e.kind === 'peek' || e.frameOut) side = projectTangent(towards(e.center, up, new THREE.Vector3()), up);
+    else {
+      side = e.axes[1].clone().addScaledVector(up, -e.axes[1].dot(up)).normalize();
+      if (side.dot(towards(up, this.ch.body.up, _v)) < 0) side.negate();
+    }
     const base = _v.copy(up).multiplyScalar(R + e.b.h);
     return {
       pos: base.clone().addScaledVector(up, lift).addScaledVector(side, dist),
@@ -190,7 +220,11 @@ export class HomeFriends {
       // Flurry: happy spins
       if (e.spinNext !== undefined) {
         e.spinNext -= dt;
-        if (e.spinNext <= 0 && !e.hold) { e.spinT = 0.8; e.spinNext = rand(4, 7); if (Math.random() < 0.5) e.f.hop?.(); }
+        if (e.spinNext <= 0 && !e.hold) {
+          e.spinNext = rand(4, 7);
+          if (e.f.spin) e.f.spin(); else e.spinT = 0.8;
+          if (Math.random() < 0.5) e.f.hop?.();
+        }
       }
       if (e.spinT > 0) {
         e.spinT = Math.max(0, e.spinT - dt);
@@ -214,7 +248,7 @@ export class HomeFriends {
         ch.say([{ who: e.who, text: e.info.homeLine }]);
       }
     }
-    if (this.pups) this._updatePups(dt);
+    if (this.crumbs) this._updatePups(dt);
     if (this.toot) this._updateToot(dt, camera);
   }
 
@@ -288,6 +322,11 @@ export class HomeFriends {
     e.th += step;
     ringPoint(e.center, e.basis, e.th, e.ringR, e.b.up);
     e.b.h = this.ch._groundAt(e.b.up, 0).top;
+    // model extras (if present): cover eyes while hiding, lean out to peek
+    const peekAmt = e.state === 'hide' ? 0 : 1;
+    e.peekK = damp(e.peekK ?? 0, peekAmt, 6, dt);
+    e.f.peek?.(e.peekK);
+    if (e.covered !== (e.state === 'hide' && dPip < 18)) { e.covered = e.state === 'hide' && dPip < 18; e.f.coverEyes?.(e.covered); }
     e.walking = Math.abs(step) > 0.002; e.speed = Math.abs(step) * e.ringR / Math.max(dt, 1e-4);
     if (dPip > 5) e.b.fwd.lerp(towards(e.b.up, pipUp, _v), 1 - Math.exp(-4 * dt));
   }
@@ -323,8 +362,10 @@ export class HomeFriends {
     const last = cr[cr.length - 1];
     if (angDist(last, e.b.up) * R > 0.12) { cr.push(e.b.up.clone()); if (cr.length > 60) cr.shift(); }
     const t = this.ch.time;
-    this.pups.visible = e.holder.visible;
-    if (!this.pups.visible) return;
+    const vis = e.holder.visible;
+    if (this.pupMeshes) for (const m of this.pupMeshes) m.visible = vis;
+    if (this.pupModels) for (const p of this.pupModels) p.group.visible = vis;
+    if (!vis) return;
     // walk back along the trail: pup k sits (k+1) * 0.78 m behind Bloop
     let idx = cr.length - 1, acc = angDist(e.b.up, cr[idx]) * R, prev = e.b.up;
     for (let k = 0; k < 5; k++) {
@@ -333,15 +374,23 @@ export class HomeFriends {
       const p = cr[idx];
       const fwd = towards(p, prev, _v2);
       prev = p;
-      const hop = Math.abs(Math.sin(t * 7.5 + k * 0.9)) * (e.walking ? 0.22 : 0.05);
       const ground = this.ch._groundAt(p, 0).top;
+      if (this.pupModels) {
+        const m = this.pupModels[k];
+        m.group.position.copy(p).multiplyScalar(R + ground);
+        frameQuat(p, fwd, m.group.quaternion);
+        m.update?.(dt, { walking: e.walking, speed: e.speed });
+        if (e.walking && Math.random() < dt * 1.2) m.hop?.();
+        continue;
+      }
+      const hop = Math.abs(Math.sin(t * 7.5 + k * 0.9)) * (e.walking ? 0.22 : 0.05);
       _v.copy(p).multiplyScalar(R + ground + hop);
       frameQuat(p, fwd, _q);
       const sq = e.walking ? 1 + Math.sin(t * 15 + k) * 0.06 : 1;
       _m.compose(_v, _q, _v2.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)).multiplyScalar(0.95));
-      this.pups.setMatrixAt(k, _m);
+      for (const pm of this.pupMeshes) pm.setMatrixAt(k, _m);
     }
-    this.pups.instanceMatrix.needsUpdate = true;
+    if (this.pupMeshes) for (const pm of this.pupMeshes) pm.instanceMatrix.needsUpdate = true;
   }
 
   _pan(e) {
@@ -356,22 +405,34 @@ export class HomeFriends {
     const T = this.toot, e = this.byId.tootle;
     if (!this.archGlow) return;
     T.t -= dt;
-    if (T.t <= 0 && T.i < 0) { T.i = 0; T.noteT = 0; T.t = rand(7.5, 9); e.f.hop?.(); }
+    if (T.t <= 0 && T.i < 0) {
+      T.i = 0; T.noteT = 0; T.t = rand(7.5, 9); e.f.hop?.();
+      // Tootle's own signature tune if the model module has it (we still flash the crystals per beat)
+      T.own = false;
+      if (e.mod.playTootleTune && this.ch.mode !== 'cut') {
+        const d = angDist(e.b.up, this.ch.body.up) * R;
+        const vol = 0.09 * Math.pow(clamp(1 - d / 26, 0, 1), 1.5);
+        if (vol > 0.003) { try { e.mod.playTootleTune(this.ch.game.audio, { vol, pan: this._pan(e) }); T.own = true; } catch { T.own = false; } }
+      }
+    }
     if (T.i >= 0) {
       T.noteT -= dt;
       if (T.noteT <= 0) {
-        const n = TUNE[T.i];
+        const tune = e.mod.TOOTLE_TUNE;
+        const n = tune?.[T.i] ? Math.max(0, NOTES.findIndex((f) => Math.abs(f - tune[T.i].freq) < 2)) : TUNE[T.i];
         const d = angDist(e.b.up, this.ch.body.up) * R;
         const vol = 0.09 * Math.pow(clamp(1 - d / 26, 0, 1), 1.5);
-        if (vol > 0.003 && this.ch.mode !== 'cut') {
+        e.f.toot?.();
+        if (!T.own && vol > 0.003 && this.ch.mode !== 'cut') {
           const a = this.ch.game.audio, pan = this._pan(e);
           a.tone({ freq: NOTES[n], dur: 0.26, type: 'triangle', vol, pan, release: 0.1 });
           a.tone({ freq: NOTES[n] / 2, dur: 0.22, type: 'square', vol: vol * 0.18, pan });
         }
         this.archGlow.material.color.set(NOTE_COLORS[n]).multiplyScalar(1.6);
         this.glowK = 1;
-        T.i++; T.noteT = 0.3;
-        if (T.i >= TUNE.length) T.i = -1;
+        T.i++;
+        T.noteT = tune && tune[T.i] ? tune[T.i].at - tune[T.i - 1].at : 0.3;
+        if (T.i >= (tune || TUNE).length) T.i = -1;
       }
     }
     this.glowK = Math.max(0, (this.glowK || 0) - dt * 3.2);

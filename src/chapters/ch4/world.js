@@ -564,7 +564,7 @@ export function buildWorld(ch) {
   return {
     solids, seeds, crown, pond, bouncers, flowerDirs, sign, ufo, planet, staticMesh, glowMesh,
     spawnDir, spawnFwd, doorDir, houseDir: L.house, houseFwd, houseFrame,
-    archX, archHeading, swingObjHeading: swingHeading,
+    archDir: L.arch, archX, archHeading,
     swing: { obj: swingObj, pivot: swingPivot, dir: L.swing, x: swingX },
     tele: { dir: teleDir, lift: L.hillH, lookDir: along(teleDir, 40 + 180, 1) },
     wish: L.wish, tall: L.tall, ufoDir: L.ufo,

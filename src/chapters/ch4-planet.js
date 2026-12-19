@@ -14,6 +14,8 @@ import { Flowers } from './ch4/flowers.js';
 import { makeDawnSky, makeMoon } from './ch4/sky.js';
 import { makePicklesWindow } from './ch4/pickles.js';
 import { bakeGroup, part } from './ch4/bake.js';
+import { HomeLife } from './ch4/home.js';
+import { FRIENDS } from './shared/friends/index.js';
 
 const WALK = 6, BACK = 4.5, TURN = (150 * Math.PI) / 180, JUMP = 8, GRAV = 20, STEP = 0.5;
 const PIP_R = 0.35, PIP_H = 0.9;
@@ -136,6 +138,38 @@ export default class PlanetChapter extends Chapter {
     this._introSetup();
     this._applyDawn(0);
     this._updateIntro(0);
+
+    // post-game: open door, Pip's room, friends living here (ch4/home.js)
+    this.zibTarget = null;
+    this.home = new HomeLife(this);
+    await this.home.init();
+    if (!this.alive) return;
+    this.home.setupEntry();
+  }
+
+  /** Non-story entry (e.g. back from the galaxy): the planet as it is after the ending. */
+  _skipToFinished() {
+    for (const s of this.seeds) {
+      s.taken = true; s.beam.visible = false; s.beamMat.opacity = 0;
+      s.g.position.y = 0.25; s.g.scale.setScalar(0.6); s.glow.material.opacity = 0.35;
+    }
+    this.seedCount = 5;
+    for (const it of this.flowers.items) { it.target = 1; it.b = 1; it.v = 0; it.delay = 0; }
+    this.flowers.update(0);
+    this.dawn = this.dawnTarget = 1;
+    this._applyDawn(1);
+    this.mats.glow.color.setScalar(1.15);
+    this.revealStarted = this.revealed = true;
+    this.hintsOn = true; this.endingDone = true; this.landed = true;
+    this.chatT = 25;
+    const W = this.world;
+    W.ufo.group.position.copy(this.ufoPark.pos);
+    W.ufo.group.quaternion.copy(this.ufoPark.quat);
+    W.ufo.setBeam(false);
+    if (!this.zibFree) this._releaseZib(true);
+    this.body.h = 0; this.body.grounded = true;
+    this.mode = 'play';
+    if (this.pip.shadow) this.pip.shadow.visible = true;
   }
 
   // ================================================================ building bits
@@ -287,10 +321,12 @@ export default class PlanetChapter extends Chapter {
   // ================================================================ lifecycle
   start() {
     this.game.ui.hud.set('tl', '<span class="pill">Home Sweet Planet</span>');
-    this._updateSeedHud();
+    if (!this.home.homeMode) this._updateSeedHud();
+    this.home.start();
   }
 
   respawn() {
+    if (this.home.inside && this.mode === 'house') { this.home.ctrl.teleport(this.home.room.W(-0.4, 0, 0.5)); return; }
     if (this.mode !== 'play') return;
     this._teleport(this.world.spawnDir, this.world.spawnFwd);
   }
@@ -300,6 +336,7 @@ export default class PlanetChapter extends Chapter {
     this.blackEl?.remove();
     this.mapTex?.dispose();
     this.world?.sign.tex.dispose();
+    this.home?.dispose();
     super.dispose();
   }
 
@@ -307,17 +344,21 @@ export default class PlanetChapter extends Chapter {
 
   // ================================================================ per frame
   update(dt) {
-    const g = this.game;
+    const g = this.game, H = this.home;
     if (g.debug && this.started) this._debugKeys();
+
+    // the post-game bits (Pip's room, cutscenes, friends). While Pip is inside, the planet is hidden.
+    H.update(dt);
+    if (H.inside) return;
 
     if (this.mode === 'intro') this._updateIntro(dt);
     else if (this.mode === 'play') this._updatePlayer(dt);
     else if (this.mode === 'swing') this._updateSwing(dt);
-    else if (this.mode === 'ending' || this.mode === 'telescope') this._updateIdlePip(dt);
+    else if (!H.ownsPip) this._updateIdlePip(dt); // ending, telescope, cutscenes
 
-    if (this.mode !== 'intro') this._updatePipVisual(dt);
+    if (this.mode !== 'intro' && !H.ownsPip) this._updatePipVisual(dt);
     this._updateZib(dt);
-    this._updateCamera(dt);
+    if (!H.ownsCamera) this._updateCamera(dt);
 
     if (!this.revealStarted && this.started && this.mode === 'play') this._reveal();
 
@@ -454,6 +495,7 @@ export default class PlanetChapter extends Chapter {
       if (near === 'swing') this._doSwing();
       else if (near === 'telescope') this._doTelescope();
       else if (near === 'zib') this._pokeZib();
+      else if (near === 'door') this.home.enterHouse();
     }
   }
 
@@ -530,10 +572,13 @@ export default class PlanetChapter extends Chapter {
   _updateZib(dt) {
     const z = this.zibBody, b = this.body, zib = this.zib;
     if (!this.zibFree) { zib.update(dt); return; }
-    // target spot: a bit behind and beside Pip
-    walk(b.up, b.fwd, -0.5, _v);
-    _v2.crossVectors(b.up, b.fwd).normalize();
-    walk(_v, projectTangent(_v2, _v), 1.6, _v);
+    // target spot: a bit behind and beside Pip (or a spot given by a cutscene)
+    if (this.zibTarget) _v.copy(this.zibTarget);
+    else {
+      walk(b.up, b.fwd, -0.5, _v);
+      _v2.crossVectors(b.up, b.fwd).normalize();
+      walk(_v, projectTangent(_v2, _v), 1.6, _v);
+    }
     const dist = angDist(z.up, _v) * R;
     if (this.mode === 'play' && dist > 5) this.zibStuckT += dt; else this.zibStuckT = 0;
     if ((dist > 18 || this.zibStuckT > 3) && this.mode === 'play') { this._poofZib(); return; }
@@ -779,7 +824,7 @@ export default class PlanetChapter extends Chapter {
     }
   }
 
-  _releaseZib() {
+  _releaseZib(quiet = false) {
     const zg = this.zib.group;
     zg.parent?.remove(zg);
     zg.position.set(0, 0, 0);
@@ -792,7 +837,7 @@ export default class PlanetChapter extends Chapter {
     // hop out to the side of the saucer
     walk(z.up, z.fwd, 3.2, z.up);
     projectTangent(z.fwd, z.up);
-    this.game.audio.sfx('doubleJump', { pitch: 1.3 });
+    if (!quiet) this.game.audio.sfx('doubleJump', { pitch: 1.3 });
   }
 
   async _reveal() {
@@ -1013,6 +1058,7 @@ export default class PlanetChapter extends Chapter {
     const b = this.body, W = this.world;
     if (angDist(b.up, W.swing.dir) * R < 2.4 && b.grounded) return 'swing';
     if (angDist(b.up, W.tele.dir) * R < 2.6 && b.grounded) return 'telescope';
+    if (this.home.doorOpen && angDist(b.up, this.home.doorFront) * R < 2.4) return 'door';
     if (this.zibFree && angDist(b.up, this.zibBody.up) * R < 1.8) return 'zib';
     return null;
   }
@@ -1026,7 +1072,7 @@ export default class PlanetChapter extends Chapter {
     }
     if (this.mode !== 'play') { hud.set('bc', ''); return; }
     const n = this._nearest();
-    const txt = this.game.ui.isTalking ? '' : n === 'swing' ? 'Press E to swing!' : n === 'telescope' ? 'Press E to look in the telescope' : '';
+    const txt = this.game.ui.isTalking ? '' : n === 'swing' ? 'Press E to swing!' : n === 'telescope' ? 'Press E to look in the telescope' : n === 'door' ? 'Press E to go inside!' : '';
     hud.set('bc', txt ? `<span class="pill">${txt}</span>` : '');
   }
 
@@ -1158,6 +1204,7 @@ export default class PlanetChapter extends Chapter {
     this.mode = 'play';
     this.zib.wave();
     this.say([ZIB('Race you to the swing!')]);
+    this.home.openDoor();
   }
 
   _updateFireworks(dt) {
@@ -1188,15 +1235,27 @@ export default class PlanetChapter extends Chapter {
     this.sky.material.uniforms.uP.value = k;
     this.stars.material.opacity = 1 - 0.55 * k;
     this.ambient.color.setRGB(lerp(0.44, 1.0, k), lerp(0.47, 0.88, k), lerp(0.82, 0.94, k));
-    this.ambient.intensity = 1.15 + 0.25 * k;
+    this.ambient.intensity = 1.15 + 0.05 * k;
     this.sun.color.setRGB(lerp(0.72, 1.0, k), lerp(0.77, 0.86, k), lerp(1.0, 0.72, k));
-    this.sun.intensity = 1.25 + 0.45 * k;
-    this.mats.ground.color.setRGB(lerp(0.42, 1.0, k), lerp(0.5, 1.0, k), lerp(0.85, 0.95, k));
+    this.sun.intensity = 1.25 + 0.2 * k;
+    this.mats.ground.color.setRGB(lerp(0.42, 0.92, k), lerp(0.5, 0.95, k), lerp(0.85, 0.9, k));
+    // Brighter dawn = more surfaces over the bloom threshold; raise it so only real glows glow
+    // (post-game players spend a long time in full dawn).
+    this.game.setBloom({ threshold: 0.72 + 0.2 * k, strength: 0.8 - 0.2 * k });
   }
 
   // ================================================================ debug
   _debugKeys() {
-    const inp = this.game.input;
+    const inp = this.game.input, g = this.game;
+    // post-game: F = rescue all 4 friends + come home down the chimney, H = to the house door, G = galaxy
+    if (inp.pressed('KeyF')) {
+      g.save.finished = true;
+      for (const f of FRIENDS) g.rescueFriend(f.id);
+      g.loadChapter(3, { entry: 'chimney-return', skipTitle: true });
+      return;
+    }
+    if (inp.pressed('KeyH')) this.home.debugToDoor();
+    if (inp.pressed('KeyG')) { g.save.galaxyNode = 'home'; g.writeSave(); g.loadScene('galaxy', { from: 'home' }); return; }
     if (inp.pressed('KeyP') && this.mode === 'play') {
       const left = this.seeds.filter((s) => !s.taken);
       left.forEach((s, i) => this._collectSeed(s, i < left.length - 1));
