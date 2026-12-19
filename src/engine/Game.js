@@ -1,0 +1,400 @@
+// The Game: renderer, main loop, chapter flow, menus, pause, save, shake, hit-stop.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { Input } from './Input.js';
+import { Audio } from './Audio.js';
+import { UI } from './UI.js';
+import { StarHero } from './StarHero.js';
+import { makeStarfield, makeSkyDome, PALETTE, glowMat, makeGlow, rand } from './fx.js';
+import { CHAPTERS } from '../chapters/index.js';
+
+const SAVE_KEY = 'pipsWayHome.save.v1';
+const GAME_TITLE = 'STAR ESCAPE';
+const GAME_SUBTITLE = "Pip's Way Home";
+
+function defaultSave() {
+  return { unlocked: 1, stardust: { 1: 0, 2: 0, 3: 0, 4: 0 }, secrets: [], finished: false, settings: { fancyGlow: true } };
+}
+
+export class Game {
+  constructor(canvas, uiRoot) {
+    this.canvas = canvas;
+    this.params = new URLSearchParams(location.search);
+    this.debug = this.params.has('debug');
+
+    // ---- renderer
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.info.autoReset = !this.debug;
+
+    // ---- post (half-res bloom)
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(this.renderer, rt);
+    this.renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.45, 0.72);
+    this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+    this._bloomDefaults = { strength: 0.8, radius: 0.45, threshold: 0.72 };
+
+    // ---- systems
+    this.input = new Input(canvas);
+    this.audio = new Audio();
+    this.ui = new UI(uiRoot);
+    this.save = this._loadSave();
+
+    // ---- state
+    this.state = 'title';        // title | loading | intro | playing | paused | ending
+    this.chapter = null;
+    this.chapterIndex = -1;
+    this.runStardust = 0;
+    this._shake = { t: 0, dur: 0, amp: 0 };
+    this._hitStop = 0;
+    this._streak = { n: 0, t: 0 };
+    this._fps = { frames: 0, t: 0, value: 0 };
+    this._last = performance.now();
+
+    this.menuEl = document.createElement('div');
+    this.menuEl.style.display = 'none';
+    uiRoot.appendChild(this.menuEl);
+    if (this.debug) {
+      this.debugEl = document.createElement('div');
+      Object.assign(this.debugEl.style, { position: 'absolute', left: '8px', bottom: '8px', font: '12px monospace', color: '#0f0', background: 'rgba(0,0,0,0.5)', padding: '4px 6px', zIndex: 10 });
+      uiRoot.appendChild(this.debugEl);
+    }
+
+    window.addEventListener('resize', () => this._resize());
+    this._resize();
+
+    // first gesture unlocks audio
+    const unlock = () => { this.audio.unlock(); };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+
+    // losing pointer lock while playing (Esc) = pause
+    document.addEventListener('pointerlockchange', () => {
+      if (!document.pointerLockElement && this.state === 'playing' && this.chapter?.usesPointerLock) this.pause();
+      this._updateClickHint();
+    });
+
+    window.__game = this; // handy for debugging/automation
+    this._buildTitleScene();
+  }
+
+  // ------------------------------------------------------------------ boot
+  start() {
+    const ch = parseInt(this.params.get('chapter'), 10);
+    if (ch >= 1 && ch <= CHAPTERS.length) {
+      this.save.unlocked = Math.max(this.save.unlocked, CHAPTERS.length);
+      this.loadChapter(ch - 1);
+    } else {
+      this.showTitle();
+    }
+    this.renderer.setAnimationLoop(() => this._frame());
+  }
+
+  // ------------------------------------------------------------------ save
+  _loadSave() {
+    try {
+      const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if (s && typeof s === 'object') return { ...defaultSave(), ...s, settings: { ...defaultSave().settings, ...(s.settings || {}) } };
+    } catch { /* ignore */ }
+    return defaultSave();
+  }
+  writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.save)); } catch { /* ignore */ } }
+  unlockSecret(name) {
+    if (!this.save.secrets.includes(name)) { this.save.secrets.push(name); this.writeSave(); }
+  }
+  markFinished() { this.save.finished = true; this.writeSave(); }
+
+  // ------------------------------------------------------------------ chapter flow
+  async loadChapter(index) {
+    if (this.state === 'loading') return;
+    const meta = CHAPTERS[index];
+    if (!meta) return;
+    this.state = 'loading';
+    this._hideMenu();
+    this.input.enabled = false;
+    await this.ui.fadeOut();
+    this._disposeChapter();
+    this.ui.reset();
+    this.audio.music(null);
+
+    const mod = await meta.load();
+    const ChapterClass = mod.default;
+    const ch = new ChapterClass(this, meta.number);
+    this.chapter = ch;
+    this.chapterIndex = index;
+    this.runStardust = 0;
+    this.setBloom(this._bloomDefaults);
+    await ch.init();
+    if (this.chapter !== ch) return;
+    this._resize();
+    this.input.wantPointerLock(!!ch.usesPointerLock);
+
+    this.state = 'intro';
+    // render a frame before fading in to compile shaders
+    this.renderer.compile(ch.scene, ch.camera);
+    this.ui.fadeIn();
+    this.audio.music(meta.music);
+    await this.ui.titleCard(`Chapter ${meta.number}`, meta.title, meta.sub, 2.4);
+    if (this.chapter !== ch) return;
+    this.state = 'playing';
+    this.input.enabled = true;
+    this._updateHud();
+    ch.started = true;
+    ch.start();
+    this._updateClickHint();
+  }
+
+  /** Called by a chapter (via this.complete()) when it is won and its outro is over. */
+  completeChapter(number) {
+    const s = this.save;
+    s.unlocked = Math.max(s.unlocked, Math.min(CHAPTERS.length, number + 1));
+    s.stardust[number] = Math.max(s.stardust[number] || 0, this.runStardust);
+    this.writeSave();
+    if (number < CHAPTERS.length) this.loadChapter(number); // index of the next chapter = number
+    else this.showTitle();
+  }
+
+  _disposeChapter() {
+    if (!this.chapter) return;
+    // remember best stardust even when quitting mid-chapter
+    const n = this.chapter.number;
+    this.save.stardust[n] = Math.max(this.save.stardust[n] || 0, this.runStardust);
+    this.writeSave();
+    this.chapter.dispose();
+    this.chapter = null;
+    this.input.wantPointerLock(false);
+    this.renderer.renderLists.dispose();
+  }
+
+  // ------------------------------------------------------------------ helpers for chapters
+  shake(amp = 0.25, dur = 0.25) {
+    if (amp >= this._shake.amp * (1 - this._shake.t / Math.max(0.001, this._shake.dur))) this._shake = { t: 0, dur, amp };
+  }
+  hitStop(s = 0.06) { this._hitStop = Math.max(this._hitStop, s); }
+  setBloom({ strength, radius, threshold } = {}) {
+    if (strength !== undefined) this.bloom.strength = strength;
+    if (radius !== undefined) this.bloom.radius = radius;
+    if (threshold !== undefined) this.bloom.threshold = threshold;
+  }
+  collectStardust(pos = null) {
+    this.runStardust++;
+    const now = performance.now() / 1000;
+    this._streak.n = now - this._streak.t < 1.5 ? Math.min(this._streak.n + 1, 12) : 0;
+    this._streak.t = now;
+    this.audio.sfx('collect', { pitch: 1 + this._streak.n * 0.06 });
+    if (pos && this.chapter) this.chapter.particles.burst(pos, { count: 10, color: [PALETTE.stardust, 0xffffff], speed: 3, size: 0.3, life: 0.5 });
+    this._updateHud();
+  }
+  _updateHud() {
+    const meta = CHAPTERS[this.chapterIndex];
+    if (!meta) return;
+    this.ui.hud.set('tr', `<span class="pill">✦ ${this.runStardust}</span>`);
+  }
+
+  // ------------------------------------------------------------------ pause
+  pause() {
+    if (this.state !== 'playing') return;
+    this.state = 'paused';
+    this._pausedAt = performance.now();
+    this.input.enabled = false;
+    this._showMenu(this._pauseMenuHtml(), (act) => {
+      if (act === 'resume') this.resume();
+      if (act === 'checkpoint') { this.resume(); this.chapter?.respawn(); }
+      if (act === 'chapters') this.showChapterSelect(true);
+      if (act === 'title') { this._disposeChapter(); this.showTitle(); }
+      if (act === 'sound') { this.audio.setMuted(!this.audio.muted); this.state = 'playing'; this.pause(); }
+      if (act === 'glow') { this.save.settings.fancyGlow = !this.save.settings.fancyGlow; this.writeSave(); this.state = 'playing'; this.pause(); }
+    });
+  }
+  resume() {
+    if (this.state !== 'paused') return;
+    this._hideMenu();
+    this.state = 'playing';
+    this.input.enabled = true;
+    if (this.chapter?.usesPointerLock) this.canvas.requestPointerLock?.();
+    this._last = performance.now();
+  }
+  _pauseMenuHtml() {
+    return `<h2>Paused</h2>
+      <div class="row" style="flex-direction:column;align-items:center">
+        <button data-act="resume">Keep Playing</button>
+        <button class="secondary" data-act="checkpoint">Back to Checkpoint</button>
+        <button class="secondary" data-act="chapters">Chapter Select</button>
+        <button class="secondary" data-act="sound">Sound: ${this.audio.muted ? 'OFF' : 'ON'}</button>
+        <button class="secondary" data-act="glow">Fancy Glow: ${this.save.settings.fancyGlow ? 'ON' : 'OFF'}</button>
+        <button class="secondary" data-act="title">Title Screen</button>
+      </div>`;
+  }
+
+  // ------------------------------------------------------------------ menus
+  showTitle() {
+    this._disposeChapter();
+    this.ui.reset();
+    this.state = 'title';
+    this.chapterIndex = -1;
+    this.input.enabled = true;
+    this.ui.fadeIn();
+    this.audio.music('title');
+    const star = this.save.finished ? ' <span title="You finished the game!">⭐</span>' : '';
+    this._showMenu(`
+      <h1>${GAME_TITLE}</h1>
+      <h2>${GAME_SUBTITLE}${star}</h2>
+      <div class="row" style="margin-top:20px">
+        <button data-act="play">${this.save.unlocked > 1 ? 'Continue' : 'Play'}</button>
+        <button class="secondary" data-act="chapters">Chapter Select</button>
+      </div>
+      <p class="controls" style="margin-top:18px">WASD / Arrows = move &nbsp;·&nbsp; Space = jump &nbsp;·&nbsp; Shift = star power &nbsp;·&nbsp; Esc = pause</p>
+      <p class="controls" style="opacity:0.55">A game by Jude</p>`, (act) => {
+      this.audio.unlock();
+      this.audio.sfx('click');
+      if (act === 'play') this.loadChapter(Math.min(this.save.unlocked, CHAPTERS.length) - 1);
+      if (act === 'chapters') this.showChapterSelect(false);
+    });
+  }
+
+  showChapterSelect(fromPause) {
+    const cards = CHAPTERS.map((c) => {
+      const locked = c.number > this.save.unlocked;
+      const dust = this.save.stardust[c.number] || 0;
+      return `<button class="chapter" data-act="ch${c.number}" ${locked ? 'disabled' : ''}>
+        ${locked ? '🔒' : '⭐'} Chapter ${c.number}<small>${c.title}</small><small>✦ ${dust}</small></button>`;
+    }).join('');
+    this._showMenu(`<h2>Chapter Select</h2><div class="row">${cards}</div>
+      <button class="secondary" data-act="back" style="margin-top:10px">Back</button>`, (act) => {
+      this.audio.sfx('click');
+      if (act === 'back') { if (fromPause) { this.state = 'playing'; this.pause(); } else this.showTitle(); return; }
+      const n = parseInt(act.slice(2), 10);
+      if (n) this.loadChapter(n - 1);
+    });
+  }
+
+  _showMenu(html, onAction) {
+    this.menuEl.className = 'menu';
+    this.menuEl.innerHTML = html;
+    this.menuEl.style.display = 'flex';
+    this.menuEl.onclick = (e) => {
+      const b = e.target.closest('button[data-act]');
+      if (b && !b.disabled) onAction(b.dataset.act);
+    };
+    this.ui.clickHint(false);
+  }
+  _hideMenu() { this.menuEl.style.display = 'none'; this.menuEl.onclick = null; }
+
+  _updateClickHint() {
+    const show = this.state === 'playing' && this.chapter?.usesPointerLock && !document.pointerLockElement && this.chapter.time < 20;
+    this.ui.clickHint(show);
+  }
+
+  // ------------------------------------------------------------------ title backdrop
+  _buildTitleScene() {
+    const scene = new THREE.Scene();
+    const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 1200);
+    cam.position.set(0, 0.6, 5.5);
+    scene.add(makeSkyDome(PALETTE.night, PALETTE.twilight));
+    scene.add(makeStarfield(1800, 400, { size: 2 }));
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(12, 32, 16), glowMat(PALETTE.moon, 1.1));
+    moon.position.set(28, 18, -90);
+    scene.add(moon, makeGlow(PALETTE.moon, 60, 0.35));
+    scene.children.at(-1).position.copy(moon.position);
+    scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+    const pip = new StarHero({ light: true, shadow: false, crown: this.save.secrets.includes('crown') });
+    pip.group.position.set(0, -0.6, 0);
+    scene.add(pip.group);
+    this.title = { scene, cam, pip, t: 0, moon };
+  }
+
+  _updateTitle(dt) {
+    const T = this.title;
+    T.t += dt;
+    T.pip.group.position.y = -0.7 + Math.sin(T.t * 1.6) * 0.12;
+    T.pip.group.rotation.y = Math.sin(T.t * 0.7) * 0.5;
+    if (Math.random() < dt * 0.25) T.pip.spin();
+    T.pip.update(dt, { grounded: true });
+    T.cam.position.x = Math.sin(T.t * 0.15) * 0.4;
+    T.cam.lookAt(0, 0.2, 0);
+  }
+
+  // ------------------------------------------------------------------ loop
+  _resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+    // half-res bloom
+    this.bloom.resolution.set(w / 2, h / 2);
+    this.bloom.setSize?.(w / 2, h / 2);
+    const cams = [this.chapter?.camera, this.title?.cam].filter(Boolean);
+    for (const c of cams) { c.aspect = w / h; c.updateProjectionMatrix(); }
+  }
+
+  _frame() {
+    const now = performance.now();
+    let dt = Math.min((now - this._last) / 1000, 1 / 20);
+    this._last = now;
+    if (this.debug) this.renderer.info.reset();
+    this.audio.update();
+    // music ducks during captions
+    if (this.audio.musicBus) this.audio.musicBus.gain.value += ((this.ui.isTalking ? 0.18 : 0.35) - this.audio.musicBus.gain.value) * 0.1;
+
+    // (Esc may both release pointer lock -> pause, and arrive as a keydown; ignore the echo)
+    const escOk = performance.now() - (this._pausedAt || 0) > 350;
+    if (this.state === 'playing' && this.input.pressed('Escape')) this.pause();
+    else if (this.state === 'paused' && escOk && this.input.down.has('Escape') && this.input.justDown.has('Escape')) this.resume();
+
+    let scene, camera;
+    if (this.chapter && this.state !== 'title') {
+      const ch = this.chapter;
+      if (this.state !== 'paused' && this.state !== 'loading') {
+        if (this._hitStop > 0) { this._hitStop -= dt; dt = 0; }
+        ch._tick(dt);
+        ch.update(dt);
+      }
+      scene = ch.scene; camera = ch.camera;
+    } else {
+      this._updateTitle(dt);
+      scene = this.title.scene; camera = this.title.cam;
+    }
+
+    // screen shake (applied only for this render)
+    let sdx = 0, sdy = 0;
+    const sh = this._shake;
+    if (sh.t < sh.dur && this.state !== 'paused') {
+      sh.t += Math.max(dt, 1 / 120);
+      const k = sh.amp * Math.max(0, 1 - sh.t / sh.dur);
+      sdx = (Math.random() - 0.5) * 2 * k;
+      sdy = (Math.random() - 0.5) * 2 * k;
+      camera.position.x += sdx;
+      camera.position.y += sdy;
+    }
+
+    if (this.save.settings.fancyGlow) {
+      this.renderPass.scene = scene;
+      this.renderPass.camera = camera;
+      this.composer.render(dt);
+    } else {
+      this.renderer.render(scene, camera);
+    }
+
+    camera.position.x -= sdx;
+    camera.position.y -= sdy;
+
+    if (this.debug) {
+      const f = this._fps;
+      f.frames++; f.t += dt;
+      if (f.t >= 0.5) { f.value = Math.round(f.frames / f.t); f.frames = 0; f.t = 0; }
+      const info = this.renderer.info;
+      this.debugEl.textContent = `${f.value} fps · ${info.render.calls} calls · ${info.render.triangles} tris · ${this.state}`;
+    }
+    if (this.state === 'playing' && this.chapter?.usesPointerLock && this.chapter.time > 20) this.ui.clickHint(false);
+    this.input.endFrame();
+  }
+}

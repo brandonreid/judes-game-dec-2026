@@ -1,0 +1,153 @@
+// DOM overlay UI. Everything kid-readable: big font, short text.
+//
+//   ui.titleCard('Chapter 1', 'Escape the House', 'Don\'t get seen!')  -> Promise (resolves when it fades out)
+//   ui.say([{ who: 'Twinkle', text: 'Where am I?' }, 'Plain line'], { hold: 2.5 }) -> Promise
+//   ui.caption('text', seconds)          // one-off caption, no queue
+//   ui.toast('BOOST!')                   // short pop-up in the upper middle
+//   ui.hud.set('tl', html)               // slots: tl tr tc bl br bc  (html string; '' clears)
+//   ui.hud.bar('bc', 0.5, 'Boost')       // progress bar 0..1 with label
+//   ui.hud.clear()
+//   ui.fadeOut() / ui.fadeIn()           // Promise, 0.6s
+//   ui.clickHint(true/false)             // "Click to look around" hint
+//   ui.isTalking                         // true while a say() queue is running
+
+export class UI {
+  constructor(root) {
+    this.root = root;
+    this.fadeEl = this._el('div', 'fade');
+    this.titleEl = this._el('div', 'title-card');
+    this.captionEl = this._el('div', 'caption');
+    this.toastEl = this._el('div', 'toast');
+    this.hintEl = this._el('div', 'click-hint');
+    this.hintEl.textContent = 'Click to look around with the mouse';
+    this.hudEl = this._el('div', 'hud');
+    this.root.prepend(this.hudEl);
+    this.hud = new Hud(this.hudEl);
+    this.isTalking = false;
+    this._sayToken = 0;
+    this._toastTimer = null;
+    this._captionTimer = null;
+  }
+
+  _el(tag, cls, parent = this.root) {
+    const e = document.createElement(tag);
+    e.className = cls;
+    parent.appendChild(e);
+    return e;
+  }
+
+  wait(s) { return new Promise((r) => setTimeout(r, s * 1000)); }
+
+  async titleCard(kicker, main, sub = '', hold = 2.4) {
+    this.titleEl.innerHTML = `<div class="kicker">${kicker}</div><div class="main">${main}</div>${sub ? `<div class="sub">${sub}</div>` : ''}`;
+    this.titleEl.classList.add('show');
+    await this.wait(hold);
+    this.titleEl.classList.remove('show');
+    await this.wait(0.6);
+  }
+
+  /** Queue of caption lines. Each line: string or {who, text, hold}. Space/Enter/click skips ahead. */
+  async say(lines, { hold = null } = {}) {
+    if (!Array.isArray(lines)) lines = [lines];
+    const token = ++this._sayToken;
+    this.isTalking = true;
+    for (const line of lines) {
+      if (token !== this._sayToken) return;
+      const l = typeof line === 'string' ? { text: line } : line;
+      this.captionEl.innerHTML = `${l.who ? `<span class="who">${l.who}</span>` : ''}${l.text}`;
+      this.captionEl.classList.add('show');
+      const secs = l.hold ?? hold ?? Math.min(5, 1.6 + l.text.length * 0.045);
+      await this._waitOrSkip(secs);
+    }
+    if (token !== this._sayToken) return;
+    this.captionEl.classList.remove('show');
+    this.isTalking = false;
+    await this.wait(0.25);
+  }
+
+  _waitOrSkip(secs) {
+    return new Promise((resolve) => {
+      const start = performance.now();
+      const minShow = 350;
+      const done = () => { window.removeEventListener('keydown', onKey); clearTimeout(t); resolve(); };
+      const onKey = (e) => {
+        if ((e.code === 'Enter' || e.code === 'KeyE') && performance.now() - start > minShow) done();
+      };
+      window.addEventListener('keydown', onKey);
+      const t = setTimeout(done, secs * 1000);
+    });
+  }
+
+  /** Stop any running say() queue immediately. */
+  stopTalking() {
+    this._sayToken++;
+    this.isTalking = false;
+    this.captionEl.classList.remove('show');
+  }
+
+  caption(text, secs = 2.5) {
+    this.captionEl.innerHTML = text;
+    this.captionEl.classList.add('show');
+    clearTimeout(this._captionTimer);
+    this._captionTimer = setTimeout(() => this.captionEl.classList.remove('show'), secs * 1000);
+  }
+
+  toast(text, secs = 1.2) {
+    this.toastEl.textContent = text;
+    this.toastEl.classList.remove('show');
+    void this.toastEl.offsetWidth; // restart transition
+    this.toastEl.classList.add('show');
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => this.toastEl.classList.remove('show'), secs * 1000);
+  }
+
+  fadeOut() { this.fadeEl.classList.add('on'); return this.wait(0.65); }
+  fadeIn() { this.fadeEl.classList.remove('on'); return this.wait(0.65); }
+
+  clickHint(show) { this.hintEl.classList.toggle('show', !!show); }
+
+  /** Remove everything chapter-specific (called between chapters). */
+  reset() {
+    this.stopTalking();
+    this.hud.clear();
+    this.titleEl.classList.remove('show');
+    this.toastEl.classList.remove('show');
+    this.clickHint(false);
+  }
+}
+
+class Hud {
+  constructor(el) {
+    this.el = el;
+    this.slots = {};
+    for (const s of ['tl', 'tr', 'tc', 'bl', 'br', 'bc']) {
+      const d = document.createElement('div');
+      d.className = `slot ${s}`;
+      el.appendChild(d);
+      this.slots[s] = d;
+      this['_last_' + s] = '';
+    }
+  }
+  /** Set raw HTML for a slot. Cheap to call every frame (skips identical updates). */
+  set(slot, html) {
+    if (this['_last_' + slot] === html) return;
+    this['_last_' + slot] = html;
+    this.slots[slot]._bar = null;
+    this.slots[slot].innerHTML = html;
+  }
+  /** A labelled progress bar (0..1). Reuses its DOM so it is cheap every frame. */
+  bar(slot, value, label = '') {
+    const el = this.slots[slot];
+    if (!el._bar) {
+      el.innerHTML = `<div class="label"></div><div class="bar"><div></div></div>`;
+      el._bar = el.querySelector('.bar > div');
+      el._label = el.querySelector('.label');
+      this['_last_' + slot] = null;
+    }
+    el._bar.style.width = `${Math.max(0, Math.min(1, value)) * 100}%`;
+    if (el._label.textContent !== label) el._label.textContent = label;
+  }
+  clear() {
+    for (const s in this.slots) { this.slots[s].innerHTML = ''; this.slots[s]._bar = null; this['_last_' + s] = ''; }
+  }
+}
