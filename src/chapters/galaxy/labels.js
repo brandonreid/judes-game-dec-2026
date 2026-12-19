@@ -33,7 +33,7 @@ const CSS = `
 .gm-card .go { display: inline-block; margin-top: 6px; padding: 3px 16px 1px; border-radius: 999px;
   background: #ffd84a; color: #1b1740; font-size: 19px; font-weight: 800; box-shadow: 0 3px 0 #c47a00; }
 .gm-card .go b { display: inline-block; min-width: 26px; padding: 0 6px; margin-right: 6px; border-radius: 8px; background: #1b1740; color: #fff; font-size: 16px; }
-.gm-hudcol { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.gm-hudcol { display: flex; flex-direction: row; align-items: center; gap: 10px; }
 .gm-pop { animation: gm-bump 0.6s cubic-bezier(.2,1.8,.4,1); }
 @keyframes gm-bump { 0% { transform: scale(1.6); color: #ffd84a; } 100% { transform: scale(1); } }
 `;

@@ -63,6 +63,7 @@ export class Game {
     this._streak = { n: 0, t: 0 };
     this._fps = { frames: 0, t: 0, value: 0 };
     this._last = performance.now();
+    this._loadToken = 0;
 
     this.menuEl = document.createElement('div');
     this.menuEl.style.display = 'none';
@@ -164,6 +165,9 @@ export class Game {
 
   async _load(meta, index, params, kicker) {
     if (this.state === 'loading') return;
+    // A newer load supersedes any older one still awaiting (e.g. a load started during a title card).
+    const token = ++this._loadToken;
+    const stale = () => token !== this._loadToken;
     this.state = 'loading';
     this._hideMenu();
     this.input.enabled = false;
@@ -182,7 +186,7 @@ export class Game {
     this.runStardust = 0;
     this.setBloom(this._bloomDefaults);
     await ch.init();
-    if (this.chapter !== ch) return;
+    if (this.chapter !== ch || stale()) return;
     this._resize();
     this.input.wantPointerLock(!!ch.usesPointerLock);
 
@@ -193,7 +197,7 @@ export class Game {
     this.audio.music(meta.music);
     if (!params?.skipTitle && meta.title) await this.ui.titleCard(kicker, meta.title, meta.sub || '', meta.titleHold ?? 2.4);
     else await this.ui.wait(0.4);
-    if (this.chapter !== ch) return;
+    if (this.chapter !== ch || stale() || this.state !== 'intro') return;
     this.state = 'playing';
     this.input.enabled = true;
     this._updateHud();

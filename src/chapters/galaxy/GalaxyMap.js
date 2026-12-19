@@ -19,7 +19,7 @@ import { makeNebulaSky, makeTwinkleStars, GlowPoints } from './space.js';
 import { MapLabels } from './labels.js';
 
 const ORDERED = [...FRIENDS].sort((a, b) => a.order - b.order);
-const CAM_OFFSET = new THREE.Vector3(0, 19.5, 14.2);
+const CAM_OFFSET = new THREE.Vector3(0, 22, 16.2); // framed so the whole loop + HUD fit at 16:9
 const MAP_CENTER = new THREE.Vector3(0, 0, -0.6);
 const FRIEND_SCALE = 0.95;
 const PIP_SIZE = 1.05;
@@ -28,7 +28,8 @@ const DOTS = 96;
 const easeOut = (k) => 1 - Math.pow(1 - k, 3);
 const easeIn = (k) => k * k * k;
 const smooth = (k) => k * k * (3 - 2 * k);
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
+const _c = new THREE.Color(), DOT_BASE = new THREE.Color(PALETTE.star), DOT_HOT = new THREE.Color(0xffffff);
 
 export default class GalaxyMap extends Chapter {
   async init() {
@@ -132,7 +133,8 @@ export default class GalaxyMap extends Chapter {
     const byScene = (sc) => this.nodes.find((n) => n.friend && (n.friend.scene === sc || n.friend.id === sc));
     this.mode = 'idle';
     let start = this.nodes.find((n) => n.id === game.save.galaxyNode) || this.home;
-    if (p.rescued && byScene(p.rescued)) { start = byScene(p.rescued); this.mode = 'celebrate'; }
+    // replays of an already-rescued planet (isNew === false) skip the celebration
+    if (p.rescued && p.isNew !== false && byScene(p.rescued)) { start = byScene(p.rescued); this.mode = 'celebrate'; }
     else if (p.from === 'home') { start = this.home; this.mode = 'blast'; }
     else if (p.from && byScene(p.from)) { start = byScene(p.from); this.mode = 'return'; }
     this.cur = start.i;
@@ -155,9 +157,11 @@ export default class GalaxyMap extends Chapter {
     }
     this._updateCamera(0, true);
     this._shootT = 2;
+    this._ready = true;
   }
 
   start() {
+    if (!this._ready) return;
     this.game.ui.hud.set('tr', '');
     if (this.mode === 'blast') this._blastIn();
     else if (this.mode === 'celebrate') this._celebrate(this.nodes[this.cur]);
@@ -544,7 +548,7 @@ export default class GalaxyMap extends Chapter {
 
     // a little star bubble carries the good news along the path to Home
     this.bubble.visible = true;
-    this.bubble.scale.setScalar(0.55);
+    this.bubble.scale.setScalar(0.85);
     const N = this.nodes.length;
     const dir = n.i <= N / 2 ? -1 : 1;
     const steps = dir < 0 ? n.i : N - n.i;
@@ -556,8 +560,8 @@ export default class GalaxyMap extends Chapter {
       this.curve.getPoint(u, this.bubble.position);
       this.bubble.position.y += 1.2 + Math.sin(Math.PI * k) * 1.5;
       this.camFocus.lerp(this.bubble.position, 0.06);
-      this.glows.set(this.bubbleGlow, { pos: this.bubble.position, color: f.color, size: 2.6, alpha: 0.55 });
-      if (Math.random() < 0.8) this.particles.emit(this.bubble.position, { color: pick([f.color, 0xffffff, PALETTE.star]), size: 0.45, life: 0.6, vel: _v.set(rand(-0.5, 0.5), rand(-0.5, 0.5), rand(-0.5, 0.5)) });
+      this.glows.set(this.bubbleGlow, { pos: this.bubble.position, color: f.color, size: 4.2, alpha: 0.75 });
+      for (let i = 0; i < 2; i++) this.particles.emit(this.bubble.position, { color: pick([f.color, 0xffffff, PALETTE.star]), size: 0.6, life: 0.7, vel: _v.set(rand(-0.5, 0.5), rand(-0.5, 0.5), rand(-0.5, 0.5)) });
     });
     this.bubble.visible = false;
     this.glows.set(this.bubbleGlow, { alpha: 0 });
@@ -582,6 +586,7 @@ export default class GalaxyMap extends Chapter {
 
   // ================================================================== per frame
   update(dt) {
+    if (!this._ready) return; // (Game can tick a scene before init() resolves if loads overlap)
     const game = this.game, t = this.time;
     for (let i = this._tweens.length - 1; i >= 0; i--) {
       const tw = this._tweens[i];
@@ -654,7 +659,7 @@ export default class GalaxyMap extends Chapter {
 
   _updateCamera(dt, snap = false) {
     const pp = this.pip.group.position;
-    const focus = this.camFocus || _v.set(lerp(MAP_CENTER.x, pp.x, 0.3), pp.y * 0.3, lerp(MAP_CENTER.z, pp.z, 0.5));
+    const focus = this.camFocus || _v.set(lerp(MAP_CENTER.x, pp.x, 0.2), pp.y * 0.3, lerp(MAP_CENTER.z, pp.z, 0.3));
     const r = snap ? 1e9 : (this.camFocus ? 3.2 : 2.4), d = snap ? 1 : dt;
     this.camTarget.x = damp(this.camTarget.x, focus.x, r, d);
     this.camTarget.y = damp(this.camTarget.y, focus.y, r, d);
@@ -668,10 +673,8 @@ export default class GalaxyMap extends Chapter {
   }
 
   _updateDots(t) {
-    const c = new THREE.Color();
+    const c = _c, base = DOT_BASE, hot = DOT_HOT;
     const pip = this.pip.group.position;
-    const base = new THREE.Color(PALETTE.star);
-    const hot = new THREE.Color(0xffffff);
     for (let i = 0; i < this.dotPts.length; i++) {
       const p = this.dotPts[i];
       const tw = 0.5 + 0.5 * Math.sin(t * 2.6 - i * 0.55);
@@ -682,12 +685,11 @@ export default class GalaxyMap extends Chapter {
     this.dots.instanceColor.needsUpdate = true;
   }
 
-  /** The bouncing "go here next" arrow (DOM, crisp at any size) flies between planets. */
+  /** The bouncing "go here next" arrow (DOM, crisp at any size) sits on the numbered flag and flies between planets. */
   _updateArrow(dt, t) {
     const target = this.arrowTarget;
-    // over the numbered flag ("this one next!"), or over Pip's spot at Home
     let top;
-    if (target.friend) { target.group.updateMatrixWorld(true); top = target.anchors.flag.getWorldPosition(_v); top.y += 1.25; }
+    if (target.friend) { target.group.updateMatrixWorld(true); top = target.anchors.flag.getWorldPosition(_v); }
     else { top = this._topOf(target, _v); top.y += 2.6; }
     if (this.arrowPos.lengthSq() === 0) this.arrowPos.copy(top);
     this.arrowPos.x = damp(this.arrowPos.x, top.x, 4, dt);
@@ -698,7 +700,7 @@ export default class GalaxyMap extends Chapter {
     this.arrowScale = damp(this.arrowScale, hide ? 0 : 1, 8, dt);
     const s = _v2.copy(this.arrowPos).project(this.camera);
     const x = (s.x * 0.5 + 0.5) * window.innerWidth;
-    const y = Math.max(66, (-s.y * 0.5 + 0.5) * window.innerHeight) - Math.abs(Math.sin(t * 3.6)) * 16;
+    const y = Math.max(62, (-s.y * 0.5 + 0.5) * window.innerHeight - 24) - Math.abs(Math.sin(t * 3.6)) * 14;
     this.labels.placeArrow(x, y, this.arrowScale, this.arrowScale > 0.03 && s.z < 1);
   }
 
